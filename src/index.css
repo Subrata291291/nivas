@@ -1,0 +1,570 @@
+@import "tailwindcss";
+
+/* Tailwind v4 class-based dark mode: driven by .dark on <html>. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Canonical Nivas design tokens.
+ * Values are transcribed from nivas_design_system.md and the identical Tailwind
+ * config found in all 23 Stitch screens.
+ */
+@theme {
+  /* Fonts */
+  --font-display: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-headline: var(--font-display);
+  --font-title: var(--font-display);
+  --font-body: var(--font-display);
+  --font-label: var(--font-display);
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Type scale — name, size, line height, tracking, weight */
+  --text-display-lg: 48px;
+  --text-display-lg--line-height: 56px;
+  --text-display-lg--letter-spacing: -1.2px;
+  --text-display-lg--font-weight: 600;
+
+  --text-display-lg-mobile: 32px;
+  --text-display-lg-mobile--line-height: 40px;
+  --text-display-lg-mobile--letter-spacing: -0.6px;
+  --text-display-lg-mobile--font-weight: 600;
+
+  --text-display-md: 38px;
+  --text-display-md--line-height: 46px;
+  --text-display-md--letter-spacing: -0.8px;
+  --text-display-md--font-weight: 600;
+
+  --text-display-md-mobile: 28px;
+  --text-display-md-mobile--line-height: 36px;
+  --text-display-md-mobile--letter-spacing: -0.4px;
+  --text-display-md-mobile--font-weight: 600;
+
+  --text-headline-lg: 34px;
+  --text-headline-lg--line-height: 42px;
+  --text-headline-lg--letter-spacing: -0.6px;
+  --text-headline-lg--font-weight: 600;
+
+  --text-headline-lg-mobile: 26px;
+  --text-headline-lg-mobile--line-height: 34px;
+  --text-headline-lg-mobile--letter-spacing: -0.3px;
+  --text-headline-lg-mobile--font-weight: 600;
+
+  --text-headline-md: 26px;
+  --text-headline-md--line-height: 34px;
+  --text-headline-md--letter-spacing: -0.3px;
+  --text-headline-md--font-weight: 600;
+
+  --text-headline-sm: 20px;
+  --text-headline-sm--line-height: 28px;
+  --text-headline-sm--letter-spacing: -0.2px;
+  --text-headline-sm--font-weight: 600;
+
+  --text-title-lg: 18px;
+  --text-title-lg--line-height: 26px;
+  --text-title-lg--letter-spacing: -0.1px;
+  --text-title-lg--font-weight: 600;
+
+  --text-title-md: 16px;
+  --text-title-md--line-height: 24px;
+  --text-title-md--letter-spacing: 0px;
+  --text-title-md--font-weight: 600;
+
+  --text-title-sm: 14px;
+  --text-title-sm--line-height: 20px;
+  --text-title-sm--letter-spacing: 0px;
+  --text-title-sm--font-weight: 600;
+
+  --text-body-lg: 16px;
+  --text-body-lg--line-height: 26px;
+  --text-body-lg--letter-spacing: 0px;
+  --text-body-lg--font-weight: 400;
+
+  --text-body-md: 14px;
+  --text-body-md--line-height: 22px;
+  --text-body-md--letter-spacing: 0px;
+  --text-body-md--font-weight: 400;
+
+  --text-body-sm: 12px;
+  --text-body-sm--line-height: 18px;
+  --text-body-sm--letter-spacing: 0.1px;
+  --text-body-sm--font-weight: 400;
+
+  --text-label-lg: 14px;
+  --text-label-lg--line-height: 20px;
+  --text-label-lg--letter-spacing: 0px;
+  --text-label-lg--font-weight: 500;
+
+  --text-label-md: 12px;
+  --text-label-md--line-height: 16px;
+  --text-label-md--letter-spacing: 0.2px;
+  --text-label-md--font-weight: 500;
+
+  --text-label-sm: 11px;
+  --text-label-sm--line-height: 14px;
+  --text-label-sm--letter-spacing: 0.4px;
+  --text-label-sm--font-weight: 600;
+
+  --text-mono-sm: 12px;
+  --text-mono-sm--line-height: 16px;
+  --text-mono-sm--letter-spacing: 0px;
+  --text-mono-sm--font-weight: 500;
+
+  /* Spacing */
+  --spacing-gutter-xs: 4px;
+  --spacing-gutter-sm: 8px;
+  --spacing-gutter-md: 16px;
+  --spacing-gutter-lg: 24px;
+  --spacing-gutter-xl: 32px;
+  --spacing-section-md: 48px;
+  --spacing-section-lg: 72px;
+  --spacing-page-margin: 32px;
+
+  /* Radii */
+  --radius: 8px;
+  --radius-sm: 4px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 24px;
+
+  /* Elevation */
+  --shadow-sm: 0 2px 12px rgb(25 28 27 / 0.06);
+  --shadow-ambient: 0 2px 12px rgb(25 28 27 / 0.06);
+  --shadow-ambient-hover: 0 8px 24px rgb(25 28 27 / 0.08);
+
+  /* Raw light palette — preserves the exact Stitch utility names */
+  --color-light-primary: #004337;
+  --color-light-on-primary: #ffffff;
+  --color-light-primary-container: #0f5c4d;
+  --color-light-on-primary-container: #ffffff;
+  --color-light-secondary: #4b635c;
+  --color-light-on-secondary: #ffffff;
+  --color-light-secondary-container: #cde9df;
+  --color-light-on-secondary-container: #191c1b;
+  --color-light-tertiary: #602b1f;
+  --color-light-on-tertiary: #ffffff;
+  --color-light-tertiary-container: #ffede9;
+  --color-light-on-tertiary-container: #380d05;
+  --color-light-error: #ba1a1a;
+  --color-light-on-error: #ffffff;
+  --color-light-error-container: #ffdad6;
+  --color-light-on-error-container: #410002;
+  --color-light-background: #f8faf7;
+  --color-light-on-background: #191c1b;
+  --color-light-surface: #f8faf7;
+  --color-light-surface-dim: #d8dbd8;
+  --color-light-surface-bright: #ffffff;
+  --color-light-surface-container-lowest: #ffffff;
+  --color-light-surface-container-low: #f2f4f1;
+  --color-light-surface-container: #eceeec;
+  --color-light-surface-container-high: #e6e9e6;
+  --color-light-surface-container-highest: #e0e3e0;
+  --color-light-on-surface: #191c1b;
+  --color-light-surface-variant: #dbe5e0;
+  --color-light-on-surface-variant: #3f4945;
+  --color-light-outline: #6f7975;
+  --color-light-outline-variant: #d5ddd9;
+  --color-light-inverse-surface: #191c1b;
+  --color-light-inverse-on-surface: #f8faf7;
+  --color-light-inverse-primary: #8fd4c1;
+
+  /* Raw dark palette */
+  --color-dark-primary: #8fd4c1;
+  --color-dark-on-primary: #00382d;
+  --color-dark-primary-container: #0f5c4d;
+  --color-dark-on-primary-container: #ffffff;
+  --color-dark-secondary: #b1ccc3;
+  --color-dark-on-secondary: #1d352e;
+  --color-dark-secondary-container: #334c44;
+  --color-dark-on-secondary-container: #e0e3e0;
+  --color-dark-tertiary: #ffb4a4;
+  --color-dark-on-tertiary: #532116;
+  --color-dark-tertiary-container: #7c4134;
+  --color-dark-on-tertiary-container: #ffede9;
+  --color-dark-error: #ffb4ab;
+  --color-dark-on-error: #690005;
+  --color-dark-error-container: #93000a;
+  --color-dark-on-error-container: #ffdad6;
+  --color-dark-background: #111413;
+  --color-dark-on-background: #e0e3e0;
+  --color-dark-surface: #111413;
+  --color-dark-surface-dim: #111413;
+  --color-dark-surface-bright: #363a38;
+  --color-dark-surface-container-lowest: #0b0f0e;
+  --color-dark-surface-container-low: #191c1b;
+  --color-dark-surface-container: #1d201f;
+  --color-dark-surface-container-high: #272b29;
+  --color-dark-surface-container-highest: #323634;
+  --color-dark-on-surface: #e0e3e0;
+  --color-dark-surface-variant: #3f4945;
+  --color-dark-on-surface-variant: #bfc9c4;
+  --color-dark-outline: #89938f;
+  --color-dark-outline-variant: #3f4945;
+  --color-dark-inverse-surface: #e0e3e0;
+  --color-dark-inverse-on-surface: #191c1b;
+  --color-dark-inverse-primary: #004337;
+
+  /* Semantic aliases — resolved by the runtime tokens below */
+  --color-page: var(--nivas-background);
+  --color-on-page: var(--nivas-on-background);
+  --color-surface: var(--nivas-surface);
+  --color-surface-lowest: var(--nivas-surface-container-lowest);
+  --color-surface-low: var(--nivas-surface-container-low);
+  --color-surface-container: var(--nivas-surface-container);
+  --color-surface-high: var(--nivas-surface-container-high);
+  --color-elevated: var(--nivas-surface-bright);
+  --color-content: var(--nivas-on-surface);
+  --color-muted: var(--nivas-on-surface-variant);
+  --color-border: var(--nivas-outline-variant);
+  --color-outline: var(--nivas-outline);
+  --color-brand: var(--nivas-primary);
+  --color-brand-hover: var(--nivas-primary-container);
+  --color-on-brand: var(--nivas-on-primary);
+  --color-brand-muted: var(--nivas-secondary);
+  --color-on-brand-muted: var(--nivas-on-secondary);
+  --color-brand-soft: var(--nivas-secondary-container);
+  --color-on-brand-soft: var(--nivas-on-secondary-container);
+  --color-highlight: var(--nivas-tertiary);
+  --color-on-highlight: var(--nivas-on-tertiary);
+  --color-sidebar: var(--nivas-surface-container-low);
+  --color-on-sidebar: var(--nivas-on-surface);
+  --color-sidebar-inverse: var(--nivas-inverse-surface);
+  --color-on-sidebar-inverse: var(--nivas-inverse-on-surface);
+  --color-nav-active: var(--nivas-primary-container);
+  --color-on-nav-active: var(--nivas-on-primary-container);
+  --color-card: var(--nivas-surface-container-lowest);
+  --color-input: var(--nivas-surface-container-lowest);
+  --color-modal: var(--nivas-surface-bright);
+  --color-dropdown: var(--nivas-surface-container-lowest);
+
+  --color-success: var(--nivas-success);
+  --color-on-success: var(--nivas-on-success);
+  --color-success-container: var(--nivas-success-container);
+  --color-on-success-container: var(--nivas-on-success-container);
+  --color-warning: var(--nivas-warning);
+  --color-on-warning: var(--nivas-on-warning);
+  --color-warning-container: var(--nivas-warning-container);
+  --color-on-warning-container: var(--nivas-on-warning-container);
+  --color-error: var(--nivas-error);
+  --color-on-error: var(--nivas-on-error);
+  --color-error-container: var(--nivas-error-container);
+  --color-on-error-container: var(--nivas-on-error-container);
+
+  /* Informational state reuses the secondary/teal family — no new hue invented. */
+  --color-info: var(--nivas-secondary);
+  --color-on-info: var(--nivas-on-secondary);
+  --color-info-container: var(--nivas-secondary-container);
+  --color-on-info-container: var(--nivas-on-secondary-container);
+}
+
+/* Motion tokens from the Stitch config (150ms / 220ms / 150ms). */
+@utility duration-state-change {
+  transition-duration: 150ms;
+}
+@utility delay-state-change {
+  transition-delay: 0ms;
+}
+@utility ease-state-change {
+  transition-timing-function: ease-out;
+}
+@utility duration-surface-enter {
+  transition-duration: 220ms;
+}
+@utility duration-surface-exit {
+  transition-duration: 150ms;
+}
+@utility ease-surface-enter {
+  transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+@utility ease-surface-exit {
+  transition-timing-function: cubic-bezier(0.3, 0, 1, 1);
+}
+
+/* Light runtime tokens (design-system light palette). */
+:root {
+  color-scheme: light;
+
+  --nivas-primary: #004337;
+  --nivas-on-primary: #ffffff;
+  --nivas-primary-container: #0f5c4d;
+  --nivas-on-primary-container: #ffffff;
+  --nivas-secondary: #4b635c;
+  --nivas-on-secondary: #ffffff;
+  --nivas-secondary-container: #cde9df;
+  --nivas-on-secondary-container: #191c1b;
+  --nivas-tertiary: #602b1f;
+  --nivas-on-tertiary: #ffffff;
+  --nivas-tertiary-container: #ffede9;
+  --nivas-on-tertiary-container: #380d05;
+  --nivas-error: #ba1a1a;
+  --nivas-on-error: #ffffff;
+  --nivas-error-container: #ffdad6;
+  --nivas-on-error-container: #410002;
+  --nivas-background: #f8faf7;
+  --nivas-on-background: #191c1b;
+  --nivas-surface: #f8faf7;
+  --nivas-surface-dim: #d8dbd8;
+  --nivas-surface-bright: #ffffff;
+  --nivas-surface-container-lowest: #ffffff;
+  --nivas-surface-container-low: #f2f4f1;
+  --nivas-surface-container: #eceeec;
+  --nivas-surface-container-high: #e6e9e6;
+  --nivas-surface-container-highest: #e0e3e0;
+  --nivas-on-surface: #191c1b;
+  --nivas-surface-variant: #dbe5e0;
+  --nivas-on-surface-variant: #3f4945;
+  --nivas-outline: #6f7975;
+  --nivas-outline-variant: #d5ddd9;
+  --nivas-inverse-surface: #191c1b;
+  --nivas-inverse-on-surface: #f8faf7;
+  --nivas-inverse-primary: #8fd4c1;
+
+  --nivas-success: #146c43;
+  --nivas-on-success: #ffffff;
+  --nivas-success-container: #d1e7dd;
+  --nivas-on-success-container: #0a3622;
+  --nivas-warning: #995c00;
+  --nivas-on-warning: #ffffff;
+  --nivas-warning-container: #fff3cd;
+  --nivas-on-warning-container: #663d00;
+}
+
+/* Dark runtime tokens (design-system dark palette). */
+.dark {
+  color-scheme: dark;
+
+  --nivas-primary: #8fd4c1;
+  --nivas-on-primary: #00382d;
+  --nivas-primary-container: #0f5c4d;
+  --nivas-on-primary-container: #ffffff;
+  --nivas-secondary: #b1ccc3;
+  --nivas-on-secondary: #1d352e;
+  --nivas-secondary-container: #334c44;
+  --nivas-on-secondary-container: #e0e3e0;
+  --nivas-tertiary: #ffb4a4;
+  --nivas-on-tertiary: #532116;
+  --nivas-tertiary-container: #7c4134;
+  --nivas-on-tertiary-container: #ffede9;
+  --nivas-error: #ffb4ab;
+  --nivas-on-error: #690005;
+  --nivas-error-container: #93000a;
+  --nivas-on-error-container: #ffdad6;
+  --nivas-background: #111413;
+  --nivas-on-background: #e0e3e0;
+  --nivas-surface: #111413;
+  --nivas-surface-dim: #111413;
+  --nivas-surface-bright: #363a38;
+  --nivas-surface-container-lowest: #0b0f0e;
+  --nivas-surface-container-low: #191c1b;
+  --nivas-surface-container: #1d201f;
+  --nivas-surface-container-high: #272b29;
+  --nivas-surface-container-highest: #323634;
+  --nivas-on-surface: #e0e3e0;
+  --nivas-surface-variant: #3f4945;
+  --nivas-on-surface-variant: #bfc9c4;
+  --nivas-outline: #89938f;
+  --nivas-outline-variant: #3f4945;
+  --nivas-inverse-surface: #e0e3e0;
+  --nivas-inverse-on-surface: #191c1b;
+  --nivas-inverse-primary: #004337;
+
+  /* Same success/warning hues, lightened for contrast on dark surfaces. */
+  --nivas-success: #79c99e;
+  --nivas-on-success: #0a3622;
+  --nivas-success-container: #0a3622;
+  --nivas-on-success-container: #d1e7dd;
+  --nivas-warning: #e8b55a;
+  --nivas-on-warning: #3b2400;
+  --nivas-warning-container: #663d00;
+  --nivas-on-warning-container: #fff3cd;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-body);
+    background-color: var(--nivas-background);
+    color: var(--nivas-on-surface);
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: var(--nivas-background);
+    color: var(--nivas-on-surface);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  *,
+  ::before,
+  ::after {
+    border-color: var(--nivas-outline-variant);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--nivas-primary);
+    outline-offset: 2px;
+  }
+
+  /* Material Symbols sizing rule used by every Stitch screen. */
+  .material-symbols-outlined,
+  .material-symbols-rounded,
+  .material-symbols-sharp,
+  .material-icons {
+    display: inline-block;
+    width: 1em;
+    height: 1em;
+    line-height: 1 !important;
+    box-sizing: content-box;
+    overflow: hidden;
+    white-space: nowrap;
+    direction: ltr;
+    vertical-align: middle;
+  }
+}
+
+/*
+ * The Property Detail Stitch screen loads its token utilities after the
+ * Material Symbols stylesheet, so icon sizes resolve to the design tokens.
+ * Our token utilities are layered, so mirror that cascade for this screen only
+ * without changing the already-approved pages.
+ */
+.property-detail .material-symbols-outlined.text-title-lg {
+  font-size: var(--text-title-lg);
+}
+
+.property-detail .material-symbols-outlined.text-title-md {
+  font-size: var(--text-title-md);
+}
+
+.property-detail .material-symbols-outlined.text-body-lg {
+  font-size: var(--text-body-lg);
+}
+
+.property-detail .material-symbols-outlined.text-body-md {
+  font-size: var(--text-body-md);
+}
+
+.property-detail .material-symbols-outlined.text-body-sm {
+  font-size: var(--text-body-sm);
+}
+
+/*
+ * Mirror the Stitch Account Type Selection cascade for icon sizes only,
+ * scoped to this screen so approved pages remain unchanged.
+ */
+.auth-selection-layout .material-symbols-outlined.text-title-md {
+  font-size: var(--text-title-md);
+}
+
+.auth-selection-layout .material-symbols-outlined.text-title-lg {
+  font-size: var(--text-title-lg);
+}
+
+/*
+ * Mirror the Stitch Register cascade for icon sizes only, scoped to this
+ * screen so approved pages remain unchanged.
+ */
+.auth-register-layout .material-symbols-outlined.text-title-md {
+  font-size: var(--text-title-md);
+}
+
+.auth-register-layout .material-symbols-outlined.text-body-md {
+  font-size: var(--text-body-md);
+}
+
+.auth-register-layout .material-symbols-outlined[class*='text-[18px]'] {
+  font-size: 18px;
+}
+
+/*
+ * Mirror the Stitch Login cascade for icon sizes only, scoped to this screen
+ * so approved pages remain unchanged.
+ */
+.auth-login-layout .material-symbols-outlined.text-title-md {
+  font-size: var(--text-title-md);
+}
+
+.auth-login-layout .material-symbols-outlined[class*='text-[18px]'] {
+  font-size: 18px;
+}
+
+/*
+ * Mirror the Stitch Forgot Password cascade for icon sizes only, scoped to
+ * this screen so approved pages remain unchanged.
+ */
+.auth-forgot-layout .material-symbols-outlined.text-title-lg {
+  font-size: var(--text-title-lg);
+}
+
+.auth-forgot-layout .material-symbols-outlined.text-title-md {
+  font-size: var(--text-title-md);
+}
+
+.auth-forgot-layout .material-symbols-outlined[class*='text-[18px]'] {
+  font-size: 18px;
+}
+
+/*
+ * Mirror the Stitch Reset Password cascade for icon sizes only, scoped to
+ * this screen so approved pages remain unchanged.
+ */
+.auth-reset-layout .material-symbols-outlined.text-title-md {
+  font-size: var(--text-title-md);
+}
+
+.auth-reset-layout .material-symbols-outlined.text-body-md {
+  font-size: var(--text-body-md);
+}
+
+.auth-reset-layout .material-symbols-outlined[class*='text-[18px]'] {
+  font-size: 18px;
+}
+
+/*
+ * Mirror the Stitch Email Verification cascade for icon sizes only, scoped to
+ * this screen so approved pages remain unchanged.
+ */
+.auth-verify-layout .material-symbols-outlined.text-headline-sm {
+  font-size: var(--text-headline-sm);
+}
+
+.auth-verify-layout .material-symbols-outlined.text-title-md {
+  font-size: var(--text-title-md);
+}
+
+/*
+ * Mirror the Stitch Listing Plans cascade for icon sizes only, scoped to this
+ * screen so approved pages remain unchanged. Tailwind v4 utilities are layered,
+ * so the unlayered Material Symbols stylesheet would otherwise force 24px.
+ */
+.listing-plans-layout .material-symbols-outlined.text-\[20px\] {
+  font-size: 20px;
+}
+
+.listing-plans-layout .material-symbols-outlined[class*='text-[18px]'] {
+  font-size: 18px;
+}
+
+/*
+ * Mirror the Stitch Payment History cascade for icon sizes only, scoped to
+ * this screen so approved pages remain unchanged. Tailwind v4 utilities are
+ * layered, so the unlayered Material Symbols stylesheet would otherwise force
+ * 24px for both the notice/search icons.
+ */
+.payment-history-layout .material-symbols-outlined.text-\[20px\] {
+  font-size: 20px;
+}
+
+.payment-history-layout .material-symbols-outlined[class*='text-[18px]'] {
+  font-size: 18px;
+}
+
+/*
+ * Mirror the Stitch Revenue Analytics cascade for icon sizes only, scoped to
+ * this screen so approved pages remain unchanged. Tailwind v4 utilities are
+ * layered, so the unlayered Material Symbols stylesheet would otherwise force
+ * 24px for the notice icon.
+ */
+.revenue-analytics-layout .material-symbols-outlined.text-\[20px\] {
+  font-size: 20px;
+}
+

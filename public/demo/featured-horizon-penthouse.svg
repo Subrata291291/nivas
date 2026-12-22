@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Synthetic penthouse thumbnail">
+  <defs>
+    <linearGradient id="evening" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#33424d"/>
+      <stop offset="1" stop-color="#7b8f94"/>
+    </linearGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#d9e4df"/>
+      <stop offset="1" stop-color="#8fa8a1"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" fill="url(#evening)"/>
+  <circle cx="24" cy="28" r="11" fill="#e2b96c"/>
+  <path d="M8 128V72h22v56zM34 128V54h20v74zM58 128V66h18v62zM80 128V44h18v84zM102 128V64h18v64z" fill="#1f2b31" opacity="0.85"/>
+  <path d="M42 128V82l22-12 22 12v46z" fill="url(#glass)"/>
+  <path d="M48 88h32M48 100h32M48 112h32" stroke="#3c5558" stroke-width="3"/>
+</svg>

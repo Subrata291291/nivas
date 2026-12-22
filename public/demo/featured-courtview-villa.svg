@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Synthetic villa thumbnail">
+  <defs>
+    <linearGradient id="wall" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#e8e1d2"/>
+      <stop offset="1" stop-color="#cfc4ad"/>
+    </linearGradient>
+    <linearGradient id="garden" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7d9b78"/>
+      <stop offset="1" stop-color="#4f6b4d"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" fill="#dfe8dd"/>
+  <rect y="78" width="128" height="50" fill="url(#garden)"/>
+  <path d="M16 84V46l48-24 48 24v38z" fill="url(#wall)"/>
+  <path d="M56 84V54h16v30z" fill="#4b635c"/>
+  <path d="M28 84V60h12v24zM88 84V60h12v24z" fill="#f8f5ec"/>
+  <rect x="55" y="96" width="18" height="32" fill="#e7dcc7"/>
+  <circle cx="32" cy="94" r="9" fill="#5d7f58"/>
+  <circle cx="96" cy="94" r="9" fill="#5d7f58"/>
+</svg>
