@@ -7,10 +7,44 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
-node_modules
-dist
-dist-ssr
+# Dependencies and build output
+node_modules/
+dist/
+dist-ssr/
 *.local
+
+# WordPress local configuration and secrets
+wp-config.php
+wp-config-*.php
+.env
+.env.*
+!.env.example
+.wp-cli.yml
+.htaccess
+.htpasswd
+
+# Database dumps and backups
+*.sql
+*.sql.gz
+*.sql.zip
+*.dump
+*.bak
+*.bak.*
+
+# Credentials, keys, and certificates
+*credentials*
+*secrets*
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+
+# Temporary scripts and scratch directories
+tmp/
+temp/
+_tmp/
+*.tmp
 
 # Editor directories and files
 .vscode/*
