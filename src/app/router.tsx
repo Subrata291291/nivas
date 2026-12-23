@@ -17,127 +17,90 @@ import { ListingPlansPage } from '../pages/ListingPlansPage'
 import { PaymentHistoryPage } from '../pages/PaymentHistoryPage'
 import { RevenueAnalyticsPage } from '../pages/RevenueAnalyticsPage'
 import { AccountTypeSelectionPage } from '../pages/AccountTypeSelectionPage'
+import { EmailVerificationPage } from '../pages/EmailVerificationPage'
+import { ForgotPasswordPage } from '../pages/ForgotPasswordPage'
+import { LoginPage } from '../pages/LoginPage'
+import { RegisterPage } from '../pages/RegisterPage'
+import { ResetPasswordPage } from '../pages/ResetPasswordPage'
+import { NotFoundPage } from '../pages/NotFoundPage'
 import { AddPropertyListingPage } from '../pages/AddPropertyListingPage'
 import { MobileAddPropertyListingPage } from '../pages/MobileAddPropertyListingPage'
 import { MobilePropertyDetailPage } from '../pages/MobilePropertyDetailPage'
 import { MobilePropertySearchResultsPage } from '../pages/MobilePropertySearchResultsPage'
 import { PropertyDetailPage } from '../pages/PropertyDetailPage'
 import { PropertySearchResultsPage } from '../pages/PropertySearchResultsPage'
-import { NotFoundPage } from '../pages/NotFoundPage'
-import { EmailVerificationPage } from '../pages/EmailVerificationPage'
-import { ForgotPasswordPage } from '../pages/ForgotPasswordPage'
-import { LoginPage } from '../pages/LoginPage'
-import { RegisterPage } from '../pages/RegisterPage'
-import { ResetPasswordPage } from '../pages/ResetPasswordPage'
+import { RequireAuth } from '../components/auth/RequireAuth'
 
 export const router = createBrowserRouter([
   {
     element: <PublicLayout />,
     children: [
-      { index: true, element: <HomePage /> },
-      {
-        path: 'properties',
-        element: <PropertySearchResultsPage />,
-      },
-      {
-        path: 'properties/:propertyId',
-        element: <PropertyDetailPage />,
-      },
+      { path: '/', element: <HomePage /> },
+      { path: '/properties', element: <PropertySearchResultsPage /> },
+      { path: '/properties/:propertyId', element: <PropertyDetailPage /> },
+      { path: '*', element: <NotFoundPage /> },
     ],
   },
   {
-    path: 'auth',
     element: <AuthLayout />,
     children: [
-      {
-        path: 'account-type',
-        element: <AccountTypeSelectionPage />,
-      },
-      { path: 'register', element: <RegisterPage /> },
-      { path: 'verify-email', element: <EmailVerificationPage /> },
-      { path: 'login', element: <LoginPage /> },
-      { path: 'forgot-password', element: <ForgotPasswordPage /> },
-      { path: 'reset-password', element: <ResetPasswordPage /> },
+      { path: '/account-type', element: <AccountTypeSelectionPage /> },
+      { path: '/register', element: <RegisterPage /> },
+      { path: '/login', element: <LoginPage /> },
+      { path: '/forgot-password', element: <ForgotPasswordPage /> },
+      { path: '/reset-password', element: <ResetPasswordPage /> },
+      { path: '/verify-email', element: <EmailVerificationPage /> },
     ],
   },
   {
-    path: 'buyer',
     element: <BuyerLayout />,
+    children: [{ path: '/buyer/dashboard', element: <BuyerDashboardPage /> }],
+  },
+  {
+    element: (
+      <RequireAuth role="broker">
+        <SellerLayout />
+      </RequireAuth>
+    ),
     children: [
-      { path: 'dashboard', element: <BuyerDashboardPage /> },
+      { path: '/seller/dashboard', element: <SellerBrokerDashboardPage /> },
+      { path: '/seller/properties/new', element: <AddPropertyListingPage /> },
+      { path: '/seller/billing/plans', element: <ListingPlansPage /> },
+      { path: '/seller/billing/subscription', element: <BrokerSubscriptionPage /> },
+      { path: '/seller/billing/featured', element: <FeaturedListingPurchasePage /> },
+      { path: '/seller/billing/payments', element: <PaymentHistoryPage /> },
     ],
   },
   {
-    path: 'seller',
-    element: <SellerLayout />,
+    element: (
+      <RequireAuth role="admin">
+        <AdminLayout />
+      </RequireAuth>
+    ),
     children: [
-      {
-        path: 'dashboard',
-        element: <SellerBrokerDashboardPage />,
-      },
-      {
-        path: 'properties/new',
-        element: <AddPropertyListingPage />,
-      },
-      {
-        path: 'billing',
-        children: [
-          { path: 'plans', element: <ListingPlansPage /> },
-          {
-            path: 'subscription',
-            element: <BrokerSubscriptionPage />,
-          },
-          {
-            path: 'featured',
-            element: <FeaturedListingPurchasePage />,
-          },
-          {
-            path: 'payments',
-            element: <PaymentHistoryPage />,
-          },
-        ],
-      },
+      { path: '/admin', element: <AdminOperationsDashboardPage /> },
+      { path: '/admin/leads', element: <AdminLeadManagementPage /> },
+      { path: '/admin/revenue', element: <RevenueAnalyticsPage /> },
+      { path: '/admin/commissions', element: <CommissionManagementPage /> },
+      { path: '/admin/subscriptions', element: <BrokerSubscriptionPage /> },
+      { path: '/admin/plans', element: <ListingPlansPage /> },
+      { path: '/admin/payments', element: <PaymentHistoryPage /> },
+      { path: '/admin/featured', element: <FeaturedListingPurchasePage /> },
     ],
   },
   {
-    path: 'admin',
-    element: <AdminLayout />,
-    children: [
-      {
-        path: 'dashboard',
-        element: <AdminOperationsDashboardPage />,
-      },
-      {
-        path: 'leads',
-        element: <AdminLeadManagementPage />,
-      },
-      {
-        path: 'commissions',
-        element: <CommissionManagementPage />,
-      },
-      {
-        path: 'revenue',
-        element: <RevenueAnalyticsPage />,
-      },
-    ],
-  },
-  {
-    path: 'm/properties',
-    element: <MobilePropertySearchResultsPage />,
-  },
-  {
-    path: 'm/properties/:propertyId',
-    element: <MobilePropertyDetailPage />,
-  },
-  {
-    path: 'm',
     element: <MobileLayout />,
     children: [
+      { path: '/mobile/properties', element: <MobilePropertySearchResultsPage /> },
+      { path: '/mobile/properties/:propertyId', element: <MobilePropertyDetailPage /> },
       {
-        path: 'seller/properties/new',
-        element: <MobileAddPropertyListingPage />,
+        path: '/mobile/seller/properties/new',
+        element: (
+          <RequireAuth role="broker">
+            <MobileAddPropertyListingPage />
+          </RequireAuth>
+        ),
       },
     ],
   },
-  { path: '*', element: <NotFoundPage /> },
 ])

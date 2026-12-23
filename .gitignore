@@ -1,5 +1,8 @@
+
+# ==========================================
 # Logs
-logs
+# ==========================================
+logs/
 *.log
 npm-debug.log*
 yarn-debug.log*
@@ -7,23 +10,36 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
+# ==========================================
 # Dependencies and build output
+# ==========================================
 node_modules/
 dist/
 dist-ssr/
 *.local
 
+# ==========================================
+# Exclude WordPress source completely
+# ==========================================
+backend/wordpress/
+
+# ==========================================
 # WordPress local configuration and secrets
+# ==========================================
 wp-config.php
 wp-config-*.php
+.wp-cli.yml
+
 .env
 .env.*
 !.env.example
-.wp-cli.yml
+
 .htaccess
 .htpasswd
 
+# ==========================================
 # Database dumps and backups
+# ==========================================
 *.sql
 *.sql.gz
 *.sql.zip
@@ -31,7 +47,9 @@ wp-config-*.php
 *.bak
 *.bak.*
 
+# ==========================================
 # Credentials, keys, and certificates
+# ==========================================
 *credentials*
 *secrets*
 *.pem
@@ -39,20 +57,44 @@ wp-config-*.php
 *.p12
 *.pfx
 id_rsa*
+id_ed25519*
 
-# Temporary scripts and scratch directories
+# ==========================================
+# Temporary files
+# ==========================================
 tmp/
 temp/
 _tmp/
 *.tmp
 
-# Editor directories and files
+# ==========================================
+# Editor files
+# ==========================================
 .vscode/*
 !.vscode/extensions.json
-.idea
+
+.idea/
 .DS_Store
+Thumbs.db
+Desktop.ini
 *.suo
 *.ntvs*
 *.njsproj
 *.sln
 *.sw?
+
+# ==========================================
+# Python
+# ==========================================
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+ENV/
+
+# ==========================================
+# Test and coverage output
+# ==========================================
+coverage/
+.nyc_output/
+.pytest_cache/

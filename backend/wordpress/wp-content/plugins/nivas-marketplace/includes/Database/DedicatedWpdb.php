@@ -42,6 +42,58 @@ final class DedicatedWpdb extends \wpdb {
 		$this->dbhost          = $host;
 
 		$this->db_connect( false );
+		$this->initialize_utc();
+	}
+
+	/**
+	 * Initialize the UTC session timezone on this dedicated connection only.
+	 *
+	 * MySQL 5.7 DDL/DML timestamps and UTC_TIMESTAMP(6) comparisons must not
+	 * depend on the host session timezone. Direct mysqli_query avoids emitting
+	 * WordPress database error pages and never touches the global $wpdb.
+	 */
+	public function initialize_utc(): bool {
+		if ( ! $this->ready || ! $this->dbh instanceof \mysqli ) {
+			return false;
+		}
+
+		try {
+			$result = @mysqli_query( $this->dbh, "SET time_zone = '+00:00'" );
+		} catch ( \Throwable $exception ) {
+			$result = false;
+		}
+
+		if ( false === $result ) {
+			$this->ready      = false;
+			$this->last_error = 'Unable to initialize the UTC session timezone on the dedicated Nivas database connection.';
+
+			return false;
+		}
+
+		return true;
+	}
+
+	/**
+	 * Read the effective session timezone for diagnostics/tests without credentials.
+	 */
+	public function session_time_zone(): ?string {
+		if ( ! $this->ready || ! $this->dbh instanceof \mysqli ) {
+			return null;
+		}
+
+		try {
+			$result = @mysqli_query( $this->dbh, 'SELECT @@session.time_zone' );
+		} catch ( \Throwable $exception ) {
+			return null;
+		}
+
+		if ( ! $result instanceof \mysqli_result ) {
+			return null;
+		}
+
+		$row = $result->fetch_row();
+
+		return is_array( $row ) && isset( $row[0] ) ? (string) $row[0] : null;
 	}
 
 	/**

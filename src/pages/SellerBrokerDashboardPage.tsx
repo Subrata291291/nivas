@@ -10,11 +10,12 @@ export function SellerBrokerDashboardPage() {
   return (
     <div className="-mt-4 flex flex-col gap-6">
       <SellerBrokerTabs active={active} onChange={setActive} />
-      {active === 'overview' ? (
+      <div className={active === 'overview' ? '' : 'hidden'}>
         <SellerBrokerOverview onJump={setActive} />
-      ) : (
-        <SellerBrokerPanels active={active} onJump={setActive} />
-      )}
+      </div>
+      <div className={active === 'overview' ? 'hidden' : ''}>
+        <SellerBrokerPanels active={active === 'overview' ? 'properties' : active} onJump={setActive} />
+      </div>
     </div>
   )
 }

@@ -18,6 +18,8 @@ final class Installer {
 
 	/**
 	 * Runs on plugin activation.
+	 *
+	 * Migrations are explicit-only and must not run during activation/bootstrap.
 	 */
 	public static function activate(): void {
 		Config\Capabilities::register();
@@ -25,9 +27,6 @@ final class Installer {
 		$status = Database\Connection::status();
 		update_option( 'nivas_marketplace_activation_status', $status, false );
 		update_option( 'nivas_marketplace_activated_at', time(), false );
-
-		// Foundation-only migration runner: registers the baseline version, creates no tables.
-		Database\Migrations::run();
 	}
 
 	/**

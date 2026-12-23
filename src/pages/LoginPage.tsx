@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
 import { cx } from '../lib/cx'
+import { useAuth } from '../app/providers/auth/AuthContext'
+import { ApiError } from '../api/types'
 
 type FormField = 'email' | 'password'
 
@@ -15,16 +17,14 @@ type FormValues = {
 type FormErrors = Partial<Record<FormField, string>>
 
 const INITIAL_VALUES: FormValues = {
-  email: 'aarav.mehta@example.in',
-  password: '••••••••••••',
+  email: '',
+  password: '',
 }
 
 const INPUT_CLASS =
   'w-full rounded border border-border bg-input px-3.5 py-2.5 font-body text-body-md text-content placeholder:text-outline focus:border-brand focus:ring-1 focus:ring-brand'
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-
-const DEMO_MESSAGE = 'Demo only — no login was performed. Nothing was sent or saved.'
 
 function validateForm(values: FormValues): FormErrors {
   const errors: FormErrors = {}
@@ -42,6 +42,10 @@ function validateForm(values: FormValues): FormErrors {
   return errors
 }
 
+function hasErrors(errors: FormErrors) {
+  return Object.values(errors).some(Boolean)
+}
+
 function FieldError({ id, message }: { id: string; message?: string }) {
   if (!message) return null
 
@@ -52,73 +56,89 @@ function FieldError({ id, message }: { id: string; message?: string }) {
   )
 }
 
+function loginErrorMessage(err: unknown): string {
+  if (err instanceof ApiError) {
+    if (err.status === 401 || err.code === 'nivas_auth_invalid') {
+      return 'Sign-in failed. Check your details, or make sure your email is verified and your account is active.'
+    }
+    if (err.status === 429 || err.code === 'nivas_rate_limited') {
+      return 'Too many sign-in attempts. Please try again later.'
+    }
+    if (err.status === 400) {
+      return err.message || 'Please check your sign-in details and try again.'
+    }
+    if (err.isNetworkError) {
+      return 'Network error. Please check your connection and try again.'
+    }
+    return err.message || 'Sign-in could not be completed. Please try again.'
+  }
+  return 'Sign-in could not be completed. Please try again.'
+}
+
 export function LoginPage() {
+  const { login, status } = useAuth()
+  const navigate = useNavigate()
+  const location = useLocation()
   const [values, setValues] = useState<FormValues>(INITIAL_VALUES)
   const [errors, setErrors] = useState<FormErrors>({})
-  const [showPassword, setShowPassword] = useState(false)
-  const [rememberMe, setRememberMe] = useState(true)
-  const [showErrorPreview, setShowErrorPreview] = useState(false)
-  const [status, setStatus] = useState<string | null>(null)
+  const [statusMessage, setStatusMessage] = useState<string | null>(null)
+  const [submitting, setSubmitting] = useState(false)
 
   useEffect(() => {
     const previousTitle = document.title
-    document.title = 'Sign In — Nivas'
+    document.title = 'Sign in to Nivas — Nivas'
     return () => {
       document.title = previousTitle
     }
   }, [])
 
-  function updateField(field: FormField, value: string) {
-    setValues((current) => ({ ...current, [field]: value }))
-    setErrors((current) => ({ ...current, [field]: undefined }))
-    setShowErrorPreview(false)
-    setStatus(null)
-  }
+  useEffect(() => {
+    if (status === 'authenticated') {
+      const from = (location.state as { from?: string } | null)?.from
+      navigate(from || '/seller/dashboard', { replace: true })
+    }
+  }, [status, navigate, location.state])
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    void submit()
+  }
 
+  async function submit() {
     const nextErrors = validateForm(values)
     setErrors(nextErrors)
-    setShowErrorPreview(false)
 
-    if (Object.keys(nextErrors).length > 0) {
-      setStatus(null)
+    if (hasErrors(nextErrors)) {
+      setStatusMessage(null)
       return
     }
 
-    setStatus(DEMO_MESSAGE)
+    setSubmitting(true)
+    setStatusMessage(null)
+    try {
+      await login(values.email.trim(), values.password)
+      const from = (location.state as { from?: string } | null)?.from
+      navigate(from || '/seller/dashboard', { replace: true })
+    } catch (err) {
+      setStatusMessage(loginErrorMessage(err))
+    } finally {
+      setSubmitting(false)
+    }
   }
-
-  const emailError = errors.email ?? (showErrorPreview ? 'Enter a valid email address' : undefined)
-  const emailInvalid = Boolean(emailError)
 
   return (
     <Card className="flex flex-col gap-6 rounded-lg! p-6 shadow-sm sm:p-8">
-      <div className="flex flex-col gap-1.5">
-        <h1 className="font-headline text-headline-md text-content">Sign in to Nivas</h1>
-        <p className="text-body-md text-muted">
-          Access your saved properties, inquiries, or listing dashboard.
-        </p>
+      <div className="flex flex-col gap-2">
+        <span className="flex h-10 w-10 items-center justify-center rounded bg-brand-soft text-on-brand-soft">
+          <span className="material-symbols-outlined text-title-lg" aria-hidden="true">
+            lock_open
+          </span>
+        </span>
+        <h1 className="mt-1 font-headline text-headline-md text-content">Welcome back to Nivas</h1>
+        <p className="text-body-md text-muted">Sign in to manage your saved homes and listings.</p>
       </div>
 
-      {showErrorPreview ? (
-        <div
-          id="login-error-banner"
-          role="alert"
-          className="flex items-start gap-2.5 rounded bg-error-container p-3.5 text-on-error-container"
-        >
-          <span className="material-symbols-outlined mt-0.5 shrink-0 text-title-md" aria-hidden="true">
-            error
-          </span>
-          <div className="text-body-sm">
-            <p className="font-title text-title-sm">Invalid email or password</p>
-            <p>Check your credentials or reset your password to continue.</p>
-          </div>
-        </div>
-      ) : null}
-
-      <form noValidate className="flex flex-col gap-4" onSubmit={handleSubmit}>
+      <form noValidate id="login-form" className="flex flex-col gap-4" onSubmit={handleSubmit}>
         <label className="flex flex-col gap-1.5">
           <span className="font-label text-label-md text-content">Email address</span>
           <input
@@ -126,113 +146,71 @@ export function LoginPage() {
             type="email"
             required
             value={values.email}
-            placeholder="you@example.in"
-            autoComplete="email"
-            aria-invalid={emailInvalid}
-            aria-describedby={emailError ? 'login-email-error' : undefined}
-            onChange={(event) => updateField('email', event.target.value)}
+            placeholder="you@example.com"
+            autoComplete="username"
+            aria-invalid={Boolean(errors.email)}
+            aria-describedby={errors.email ? 'login-email-error' : undefined}
+            onChange={(event) => {
+              setValues((current) => ({ ...current, email: event.target.value }))
+              setErrors((current) => ({ ...current, email: undefined }))
+              setStatusMessage(null)
+            }}
             className={cx(
               INPUT_CLASS,
-              emailInvalid && 'border-error focus:border-error focus:ring-error',
+              errors.email && 'border-error focus:border-error focus:ring-error',
             )}
           />
-          <FieldError id="login-email-error" message={emailError} />
+          <FieldError id="login-email-error" message={errors.email} />
         </label>
 
         <div className="flex flex-col gap-1.5">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center justify-between gap-4">
             <label htmlFor="login-password" className="font-label text-label-md text-content">
               Password
             </label>
-            <Link
-              to="/auth/forgot-password"
-              className="text-label-md font-label text-brand hover:underline"
-            >
+            <Link to="/forgot-password" className="font-label text-label-md text-brand hover:underline">
               Forgot password?
             </Link>
           </div>
-          <div className="relative flex items-center">
-            <input
-              id="login-password"
-              type={showPassword ? 'text' : 'password'}
-              required
-              value={values.password}
-              placeholder="Enter your password"
-              autoComplete="current-password"
-              aria-invalid={Boolean(errors.password)}
-              aria-describedby={errors.password ? 'login-password-error' : undefined}
-              onChange={(event) => updateField('password', event.target.value)}
-              className={cx(
-                INPUT_CLASS,
-                'pl-3.5 pr-11',
-                errors.password && 'border-error focus:border-error focus:ring-error',
-              )}
-            />
-            <button
-              type="button"
-              aria-label="Toggle password visibility"
-              aria-pressed={showPassword}
-              onClick={() => setShowPassword((current) => !current)}
-              className="absolute right-2.5 flex h-8 w-8 items-center justify-center rounded text-muted transition-colors duration-state-change hover:text-content focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
-            >
-              <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-                {showPassword ? 'visibility_off' : 'visibility'}
-              </span>
-            </button>
-          </div>
+          <input
+            id="login-password"
+            type="password"
+            required
+            value={values.password}
+            placeholder="Enter your password"
+            autoComplete="current-password"
+            aria-invalid={Boolean(errors.password)}
+            aria-describedby={errors.password ? 'login-password-error' : undefined}
+            onChange={(event) => {
+              setValues((current) => ({ ...current, password: event.target.value }))
+              setErrors((current) => ({ ...current, password: undefined }))
+              setStatusMessage(null)
+            }}
+            className={cx(
+              INPUT_CLASS,
+              errors.password && 'border-error focus:border-error focus:ring-error',
+            )}
+          />
           <FieldError id="login-password-error" message={errors.password} />
         </div>
 
-        <div className="flex items-center justify-between gap-2">
-          <label className="flex cursor-pointer items-center gap-2 text-body-sm text-muted">
-            <input
-              type="checkbox"
-              checked={rememberMe}
-              onChange={(event) => {
-                setRememberMe(event.target.checked)
-                setStatus(null)
-              }}
-              className="rounded border-outline text-brand focus:ring-brand"
-            />
-            <span>Keep me signed in for 30 days</span>
-          </label>
-          <button
-            id="preview-login-error"
-            type="button"
-            aria-pressed={showErrorPreview}
-            onClick={() => {
-              setShowErrorPreview((current) => !current)
-              setStatus(null)
-            }}
-            className="text-label-md font-label text-muted underline hover:text-content focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
-          >
-            {showErrorPreview ? 'Clear error' : 'Preview error'}
-          </button>
-        </div>
-
-        <Button type="submit" className="w-full py-2.5">
-          Sign in
+        <Button id="login-btn" type="submit" className="w-full py-2.5" disabled={submitting}>
+          {submitting ? 'Signing in…' : 'Sign in securely'}
         </Button>
-
-        {status ? (
-          <p
-            role="status"
-            className="rounded border border-border bg-surface-low p-3 text-body-sm text-muted"
-          >
-            {status}
-          </p>
-        ) : null}
       </form>
 
-      <div className="border-t border-border pt-4 text-center text-body-sm text-muted">
-        New to Nivas?
-        <Link
-          to="/auth/register"
-          className="ml-1 font-label text-label-md text-brand hover:underline"
-        >
+      {statusMessage ? (
+        <p role="status" aria-live="polite" className="text-body-sm text-error">
+          {statusMessage}
+        </p>
+      ) : null}
+
+      <p className="text-center text-body-sm text-muted">
+        New to Nivas?{' '}
+        <Link to="/register" className="font-medium text-brand hover:underline">
           Create an account
         </Link>
-      </div>
+      </p>
     </Card>
   )
 }

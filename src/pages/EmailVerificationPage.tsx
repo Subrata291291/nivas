@@ -1,32 +1,35 @@
-import { useEffect, useRef, useState } from 'react'
-import type { ClipboardEvent, FormEvent, KeyboardEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import type { FormEvent } from 'react'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
 import { cx } from '../lib/cx'
+import { api } from '../api/client'
+import { ApiError, type ApiMessageResponse, type ResendVerificationRequest, type VerifyEmailRequest } from '../api/types'
 
-const CODE_LENGTH = 6
-const INITIAL_CODE: readonly string[] = ['4', '8', '2', '', '', '']
-const DEMO_EMAIL = 'aarav.mehta@example.in'
+const INPUT_CLASS =
+  'w-full rounded border border-border bg-input px-3.5 py-2.5 font-body text-body-md text-content placeholder:text-outline focus:border-brand focus:ring-1 focus:ring-brand'
 
-const COMPLETE_CODE_ERROR = 'Enter all 6 digits to continue.'
-const ERROR_ID = 'verification-code-error'
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
-const VERIFY_DEMO_MESSAGE = 'Demo only — no code was verified and no email was sent.'
-const RESEND_DEMO_MESSAGE = 'Demo only — no email was sent.'
-
-const OTP_CLASS =
-  'h-12 w-full rounded bg-surface-lowest text-center font-mono text-title-lg text-content focus:ring-1 focus:ring-brand'
-
-function isCompleteCode(code: readonly string[]) {
-  return code.length === CODE_LENGTH && code.every((digit) => /^\d$/.test(digit))
+function readToken(searchParams: URLSearchParams): string {
+  // Backend verify contract uses `token`; support URL token flow.
+  return (searchParams.get('token') || '').trim()
 }
 
 export function EmailVerificationPage() {
-  const [code, setCode] = useState<string[]>([...INITIAL_CODE])
+  const location = useLocation()
+  const [searchParams] = useSearchParams()
+  const navState = (location.state as { email?: string; registered?: boolean; message?: string | null } | null) || null
+
+  const [email, setEmail] = useState(navState?.email || '')
+  const [token, setToken] = useState(readToken(searchParams))
+  const [status, setStatus] = useState<string | null>(navState?.message || null)
   const [error, setError] = useState<string | null>(null)
-  const [status, setStatus] = useState<string | null>(null)
-  const inputRefs = useRef<Array<HTMLInputElement | null>>([])
+  const [verifying, setVerifying] = useState(false)
+  const [resending, setResending] = useState(false)
+  const [verified, setVerified] = useState(false)
+  const [autoAttempted, setAutoAttempted] = useState(false)
 
   useEffect(() => {
     const previousTitle = document.title
@@ -36,213 +39,178 @@ export function EmailVerificationPage() {
     }
   }, [])
 
-  function focusDigit(index: number) {
-    inputRefs.current[Math.max(0, Math.min(index, CODE_LENGTH - 1))]?.focus()
-  }
-
-  function setDigit(index: number, value: string) {
-    setCode((current) => {
-      const next = [...current]
-      next[index] = value
-      return next
-    })
+  async function verifyWithToken(tokenValue: string) {
+    const trimmed = tokenValue.trim()
+    if (!trimmed) {
+      setError('Verification token is missing. Please use the link from your email.')
+      return
+    }
+    setVerifying(true)
     setError(null)
     setStatus(null)
-  }
-
-  function handleChange(index: number, rawValue: string) {
-    const numericValue = rawValue.replace(/\D/g, '')
-
-    if (!numericValue) {
-      setDigit(index, '')
-      return
-    }
-
-    setDigit(index, numericValue[numericValue.length - 1] ?? '')
-    if (index < CODE_LENGTH - 1) focusDigit(index + 1)
-  }
-
-  function handleKeyDown(event: KeyboardEvent<HTMLInputElement>, index: number) {
-    if (event.key === 'Backspace') {
-      event.preventDefault()
-      if (code[index]) {
-        setDigit(index, '')
-      } else if (index > 0) {
-        setDigit(index - 1, '')
-        focusDigit(index - 1)
+    try {
+      const payload: VerifyEmailRequest = { token: trimmed }
+      const res = await api.post<ApiMessageResponse>('/broker/email/verify', payload)
+      setVerified(true)
+      setStatus(res?.message || 'Email verification completed. You can sign in after your account is eligible.')
+    } catch (err) {
+      if (err instanceof ApiError) {
+        if (err.code === 'nivas_invalid_verification_token') {
+          setError('This verification link is invalid, expired, or already used. You can request a new verification email.')
+        } else if (err.code === 'nivas_rate_limited' || err.status === 429) {
+          setError('Too many verification attempts. Please try again later.')
+        } else if (err.isNetworkError) {
+          setError('Network error. Please check your connection and try again.')
+        } else {
+          setError(err.message || 'Email verification could not be completed.')
+        }
+      } else {
+        setError('Email verification could not be completed.')
       }
-      return
-    }
-
-    if (event.key === 'Delete') {
-      event.preventDefault()
-      setDigit(index, '')
-      return
-    }
-
-    if (event.key === 'ArrowLeft' && index > 0) {
-      event.preventDefault()
-      focusDigit(index - 1)
-      return
-    }
-
-    if (event.key === 'ArrowRight' && index < CODE_LENGTH - 1) {
-      event.preventDefault()
-      focusDigit(index + 1)
-      return
-    }
-
-    if (event.key === 'Home') {
-      event.preventDefault()
-      focusDigit(0)
-      return
-    }
-
-    if (event.key === 'End') {
-      event.preventDefault()
-      focusDigit(CODE_LENGTH - 1)
+    } finally {
+      setVerifying(false)
     }
   }
 
-  function handlePaste(event: ClipboardEvent<HTMLInputElement>, index: number) {
-    const pasted = event.clipboardData.getData('text').replace(/\D/g, '')
-    if (!pasted) return
+  useEffect(() => {
+    const urlToken = readToken(searchParams)
+    if (urlToken && !autoAttempted && !verified) {
+      setAutoAttempted(true)
+      void verifyWithToken(urlToken)
+    }
+  }, [searchParams, autoAttempted, verified])
 
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    setCode((current) => {
-      const next = [...current]
-      for (let offset = 0; offset < pasted.length && index + offset < CODE_LENGTH; offset += 1) {
-        next[index + offset] = pasted[offset] ?? ''
-      }
-      return next
-    })
+    await verifyWithToken(token)
+  }
+
+  async function handleResend() {
+    const trimmedEmail = email.trim().toLowerCase()
+    if (!trimmedEmail) {
+      setError('Enter your email address to resend the verification email.')
+      return
+    }
+    if (!EMAIL_PATTERN.test(trimmedEmail)) {
+      setError('Enter a valid email address.')
+      return
+    }
+    setResending(true)
     setError(null)
     setStatus(null)
-    focusDigit(index + Math.min(pasted.length, CODE_LENGTH - index) - 1)
-  }
-
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-
-    if (!isCompleteCode(code)) {
-      setError(COMPLETE_CODE_ERROR)
-      setStatus(null)
-      const firstEmpty = code.findIndex((digit) => !/^\d$/.test(digit))
-      focusDigit(firstEmpty === -1 ? 0 : firstEmpty)
-      return
+    try {
+      const payload: ResendVerificationRequest = { email: trimmedEmail }
+      const res = await api.post<ApiMessageResponse>('/broker/email/verification/resend', payload)
+      setStatus(res?.message || 'If the account is eligible for email verification, a verification email will be sent.')
+    } catch (err) {
+      if (err instanceof ApiError) {
+        if (err.code === 'nivas_rate_limited' || err.status === 429) {
+          setError('Too many requests. Please try again later.')
+        } else if (err.isNetworkError) {
+          setError('Network error. Please check your connection and try again.')
+        } else {
+          setError(err.message || 'Could not resend verification email.')
+        }
+      } else {
+        setError('Could not resend verification email.')
+      }
+    } finally {
+      setResending(false)
     }
-
-    setError(null)
-    setStatus(VERIFY_DEMO_MESSAGE)
-  }
-
-  function handleResend() {
-    setError(null)
-    setStatus(RESEND_DEMO_MESSAGE)
   }
 
   return (
-    <Card className="flex flex-col gap-6 rounded-lg! p-6 text-center shadow-sm sm:p-8">
-      <div className="flex flex-col items-center gap-2">
-        <span className="flex h-12 w-12 items-center justify-center rounded-full bg-brand-soft text-on-brand-soft">
-          <span className="material-symbols-outlined text-headline-sm" aria-hidden="true">
-            mark_email_unread
+    <Card className="flex flex-col gap-6 rounded-lg! p-6 shadow-sm sm:p-8">
+      <div className="flex flex-col gap-2">
+        <span className="flex h-10 w-10 items-center justify-center rounded bg-brand-soft text-on-brand-soft">
+          <span className="material-symbols-outlined text-title-lg" aria-hidden="true">
+            mark_email_read
           </span>
         </span>
-        <h1 id="verification-heading" className="mt-1 font-headline text-headline-md text-content">
-          Verify your email
-        </h1>
+        <h1 className="mt-1 font-headline text-headline-md text-content">Verify your email</h1>
         <p className="text-body-md text-muted">
-          We sent a 6-digit verification code to{' '}
-          <span className="font-title text-content">{DEMO_EMAIL}</span>.
+          {verified
+            ? 'Your email has been verified. You can continue to sign in when your account is eligible.'
+            : 'Use the verification link sent to your email. If you opened the link on this device, verification will continue automatically.'}
         </p>
       </div>
 
-      <form
-        noValidate
-        aria-labelledby="verification-heading"
-        className="flex flex-col gap-5"
-        onSubmit={handleSubmit}
-      >
-        <div
-          role="group"
-          aria-label="6-digit verification code"
-          aria-describedby={error ? ERROR_ID : undefined}
-          className="grid grid-cols-6 gap-2"
-        >
-          {code.map((digit, index) => (
+      {!verified ? (
+        <form noValidate id="verify-form" className="flex flex-col gap-4" onSubmit={handleSubmit}>
+          <label className="flex flex-col gap-1.5">
+            <span className="font-label text-label-md text-content">Verification token</span>
             <input
-              key={index}
-              id={`verification-digit-${index + 1}`}
-              ref={(element) => {
-                inputRefs.current[index] = element
-              }}
+              id="verify-token"
               type="text"
-              inputMode="numeric"
-              pattern="[0-9]*"
-              maxLength={1}
-              required
-              value={digit}
-              aria-label={`Digit ${index + 1}`}
-              aria-invalid={Boolean(error)}
-              aria-describedby={error ? ERROR_ID : undefined}
-              autoComplete={index === 0 ? 'one-time-code' : 'off'}
-              onChange={(event) => handleChange(index, event.target.value)}
-              onKeyDown={(event) => handleKeyDown(event, index)}
-              onPaste={(event) => handlePaste(event, index)}
-              className={cx(
-                OTP_CLASS,
-                error
-                  ? 'border border-error focus:border-error focus:ring-error'
-                  : index < 3
-                    ? 'border border-brand'
-                    : 'border border-border',
-              )}
+              value={token}
+              placeholder="Paste verification token from your email link"
+              autoComplete="off"
+              onChange={(event) => {
+                setToken(event.target.value)
+                setError(null)
+              }}
+              className={INPUT_CLASS}
             />
-          ))}
+          </label>
+
+          <Button id="verify-submit-btn" type="submit" className="w-full py-2.5" disabled={verifying}>
+            {verifying ? 'Verifying…' : 'Verify email'}
+          </Button>
+        </form>
+      ) : (
+        <div className="rounded-md border border-border bg-surface-low px-4 py-3 text-body-sm text-success" role="status">
+          Email verification completed.
         </div>
+      )}
 
-        {error ? (
-          <p id={ERROR_ID} role="alert" className="text-body-sm text-error">
-            {error}
-          </p>
-        ) : null}
-
-        <Button type="submit" className="w-full py-2.5">
-          Verify &amp; continue
-        </Button>
-
-        {status ? (
-          <p
-            id="verification-status"
-            role="status"
-            className="rounded border border-border bg-surface-low p-3 text-body-sm text-muted"
-          >
-            {status}
-          </p>
-        ) : null}
-      </form>
-
-      <div className="flex flex-col gap-2 border-t border-border pt-4 text-body-sm text-muted">
-        <p>
-          Didn&apos;t receive the code?
-          <button
-            id="resend-code"
-            type="button"
-            onClick={handleResend}
-            className="ml-1 font-label text-label-md text-brand hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
-          >
-            Resend code
-          </button>
-        </p>
-        <Link
-          id="different-email"
-          to="/auth/register"
-          className="font-label text-label-md text-muted hover:text-content focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+      <div className="flex flex-col gap-3 border-t border-border pt-4">
+        <label className="flex flex-col gap-1.5">
+          <span className="font-label text-label-md text-content">Email address (for resend)</span>
+          <input
+            id="verify-email"
+            type="email"
+            value={email}
+            placeholder="you@example.com"
+            autoComplete="email"
+            onChange={(event) => {
+              setEmail(event.target.value)
+              setError(null)
+            }}
+            className={INPUT_CLASS}
+          />
+        </label>
+        <button
+          type="button"
+          onClick={() => void handleResend()}
+          disabled={resending}
+          className="self-start font-label text-label-md text-brand hover:underline disabled:opacity-60"
         >
-          Use a different email address
-        </Link>
+          {resending ? 'Sending…' : 'Resend verification email'}
+        </button>
       </div>
+
+      {error ? (
+        <p role="alert" className="text-body-sm text-error">
+          {error}
+        </p>
+      ) : null}
+      {status ? (
+        <p role="status" aria-live="polite" className={cx('text-body-sm', verified ? 'text-success' : 'text-muted')}>
+          {status}
+        </p>
+      ) : null}
+
+      <p className="text-center text-body-sm text-muted">
+        {verified ? (
+          <Link to="/login" className="font-medium text-brand hover:underline">
+            Continue to sign in
+          </Link>
+        ) : (
+          <Link to="/login" className="font-medium text-brand hover:underline">
+            Back to sign in
+          </Link>
+        )}
+      </p>
     </Card>
   )
 }

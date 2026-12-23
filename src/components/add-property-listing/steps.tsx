@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import type { DragEvent, ReactNode } from 'react'
+import { Link } from 'react-router-dom'
 import { Card } from '../ui/Card'
 import { cx } from '../../lib/cx'
 import {
@@ -31,9 +32,6 @@ const SELECT_CLASS = `${INPUT_CLASS} cursor-pointer`
 const ERROR_INPUT_CLASS = 'border-error focus:border-error focus:ring-error'
 const FOCUS_CLASS =
   'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand'
-
-export const DEMO_SUBMISSION_MESSAGE =
-  'Demo only — no property listing was submitted or published. Nothing was sent to a server.'
 
 type StepProps = {
   draft: ListingDraft
@@ -731,14 +729,19 @@ export function DescriptionStep({ draft, errors, updateField, toggleFeature }: D
   )
 }
 
+export type AddPropertySubmissionResult = {
+  listingId: number | null
+  title: string
+}
+
 type ReviewStepProps = {
   draft: ListingDraft
   errors: FormErrors
   updateField: UpdateField
-  demoSubmitted: boolean
+  submission: AddPropertySubmissionResult | null
 }
 
-export function ReviewStep({ draft, errors, updateField, demoSubmitted }: ReviewStepProps) {
+export function ReviewStep({ draft, errors, updateField, submission }: ReviewStepProps) {
   const [previewFailed, setPreviewFailed] = useState(false)
   const coverPhoto = draft.photos[0]
   const price = parseInrAmount(draft.askingPrice)
@@ -805,6 +808,7 @@ export function ReviewStep({ draft, errors, updateField, demoSubmitted }: Review
           aria-invalid={Boolean(errors.confirmation)}
           aria-describedby={describedBy(errors.confirmation && errorId(FIELD_IDS.confirmation))}
           onChange={(event) => updateField('confirmation', event.target.checked)}
+          disabled={Boolean(submission)}
           className={cx(
             'mt-0.5 h-4 w-4 rounded border-outline accent-brand',
             errors.confirmation && 'border-error',
@@ -817,7 +821,7 @@ export function ReviewStep({ draft, errors, updateField, demoSubmitted }: Review
       </label>
       <FieldError id={errorId(FIELD_IDS.confirmation)} message={errors.confirmation} />
 
-      {demoSubmitted ? (
+      {submission ? (
         <div
           role="status"
           className="flex items-start gap-3 rounded-md bg-success-container p-4 text-on-success-container"
@@ -825,9 +829,19 @@ export function ReviewStep({ draft, errors, updateField, demoSubmitted }: Review
           <span className="material-symbols-outlined text-title-lg shrink-0" aria-hidden="true">
             check_circle
           </span>
-          <div>
-            <p className="font-title text-title-sm">Demo only — no listing submitted</p>
-            <p className="mt-0.5 text-body-sm">{DEMO_SUBMISSION_MESSAGE}</p>
+          <div className="flex flex-col gap-1">
+            <p className="font-title text-title-sm">Property submitted successfully</p>
+            <p className="text-body-sm">Your property has been submitted for Admin review.</p>
+            <dl className="mt-2 grid grid-cols-1 gap-1 text-body-sm sm:grid-cols-2">
+              <div><dt className="font-label text-label-md">Listing ID</dt><dd>{submission.listingId ? `#${submission.listingId}` : 'Not available'}</dd></div>
+              <div><dt className="font-label text-label-md">Property title</dt><dd>{submission.title || 'Untitled property'}</dd></div>
+              <div><dt className="font-label text-label-md">Submission status</dt><dd>Pending Review</dd></div>
+            </dl>
+            <div className="mt-2">
+              <Link to="/seller/dashboard?tab=my-properties" className={cx('font-label text-label-md underline', FOCUS_CLASS)}>
+                Go to My Properties
+              </Link>
+            </div>
           </div>
         </div>
       ) : null}

@@ -27,7 +27,21 @@ abstract class AbstractController {
 	 * @param array<string, mixed> $args Route arguments passed to register_rest_route().
 	 */
 	final protected function register_route( string $route, array $args ): void {
-		if ( ! isset( $args['permission_callback'] ) || ! is_callable( $args['permission_callback'] ) ) {
+		$has_permission = isset( $args['permission_callback'] ) && is_callable( $args['permission_callback'] );
+		if ( ! $has_permission ) {
+			// Support WP multi-handler form: array of endpoint arg arrays.
+			$is_multi = is_array( $args ) && array_is_list( $args ) && ! empty( $args );
+			if ( $is_multi ) {
+				$has_permission = true;
+				foreach ( $args as $handler ) {
+					if ( ! is_array( $handler ) || ! isset( $handler['permission_callback'] ) || ! is_callable( $handler['permission_callback'] ) ) {
+						$has_permission = false;
+						break;
+					}
+				}
+			}
+		}
+		if ( ! $has_permission ) {
 			throw new \LogicException( 'Every Nivas REST route requires a callable permission_callback.' );
 		}
 

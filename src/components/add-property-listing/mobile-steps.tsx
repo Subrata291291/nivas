@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import type { DragEvent, ReactNode } from 'react'
+import { Link } from 'react-router-dom'
 import { cx } from '../../lib/cx'
 import {
   AMENITIES,
@@ -22,7 +23,7 @@ import type {
   ListingPhoto,
   UpdateField,
 } from './model'
-import { DEMO_SUBMISSION_MESSAGE } from './steps'
+import type { AddPropertySubmissionResult } from './steps'
 
 const INPUT_CLASS =
   'w-full rounded border border-border bg-input px-3 py-2.5 font-body text-body-md text-content placeholder:text-outline focus:border-brand focus:ring-1 focus:ring-brand'
@@ -675,14 +676,14 @@ export function MobileDescriptionStep({ draft, errors, updateField }: MobileStep
 }
 
 type MobileReviewStepProps = MobileStepProps & {
-  demoSubmitted: boolean
+  submission: AddPropertySubmissionResult | null
 }
 
 export function MobileReviewStep({
   draft,
   errors,
   updateField,
-  demoSubmitted,
+  submission,
 }: MobileReviewStepProps) {
   const [failedPreviewIds, setFailedPreviewIds] = useState<ReadonlySet<string>>(() => new Set())
   const coverPhoto = draft.photos[0]
@@ -750,6 +751,7 @@ export function MobileReviewStep({
           aria-invalid={Boolean(errors.confirmation)}
           aria-describedby={describedBy(errors.confirmation && errorId(FIELD_IDS.confirmation))}
           onChange={(event) => updateField('confirmation', event.target.checked)}
+          disabled={Boolean(submission)}
           className={cx(
             'mt-0.5 h-4 w-4 rounded border-outline accent-brand',
             errors.confirmation && 'border-error',
@@ -762,17 +764,20 @@ export function MobileReviewStep({
       </label>
       <FieldError id={errorId(FIELD_IDS.confirmation)} message={errors.confirmation} />
 
-      {demoSubmitted ? (
-        <div
-          role="status"
-          className="flex items-start gap-3 rounded-md bg-success-container p-4 text-on-success-container"
-        >
-          <span className="material-symbols-outlined text-title-lg shrink-0" aria-hidden="true">
-            check_circle
-          </span>
-          <div>
-            <p className="font-title text-title-sm">Demo only — no listing submitted</p>
-            <p className="mt-0.5 text-body-sm">{DEMO_SUBMISSION_MESSAGE}</p>
+      {submission ? (
+        <div role="status" className="flex items-start gap-3 rounded-md bg-success-container p-4 text-on-success-container">
+          <span className="material-symbols-outlined text-title-lg shrink-0" aria-hidden="true">check_circle</span>
+          <div className="flex flex-col gap-1">
+            <p className="font-title text-title-sm">Property submitted successfully</p>
+            <p className="text-body-sm">Your property has been submitted for Admin review.</p>
+            <dl className="mt-2 grid grid-cols-1 gap-1 text-body-sm">
+              <div><dt className="font-label text-label-md">Listing ID</dt><dd>{submission.listingId ? `#${submission.listingId}` : 'Not available'}</dd></div>
+              <div><dt className="font-label text-label-md">Property title</dt><dd>{submission.title || 'Untitled property'}</dd></div>
+              <div><dt className="font-label text-label-md">Submission status</dt><dd>Pending Review</dd></div>
+            </dl>
+            <div className="mt-2">
+              <Link to="/seller/dashboard?tab=my-properties" className={cx('font-label text-label-md underline', FOCUS_CLASS)}>Go to My Properties</Link>
+            </div>
           </div>
         </div>
       ) : null}

@@ -1,8 +1,10 @@
-import type { ReactNode } from 'react'
-import { NavLink } from 'react-router-dom'
+import { useState, type ReactNode } from 'react'
+import { NavLink, useNavigate } from 'react-router-dom'
 import { ThemeToggle } from '../ui/ThemeToggle'
 import { AppBrand } from './AppBrand'
 import { cx } from '../../lib/cx'
+import { useAuth } from '../../app/providers/auth/AuthContext'
+import { ApiError } from '../../api/types'
 
 export type NavItem = {
   label: string
@@ -39,11 +41,33 @@ export function DashboardShell({
   children,
   inverse = false,
 }: DashboardShellProps) {
+  const { status, logout, profile } = useAuth()
+  const navigate = useNavigate()
+  const [logoutError, setLogoutError] = useState<string | null>(null)
+  const [loggingOut, setLoggingOut] = useState(false)
+
+  async function handleLogout() {
+    setLogoutError(null)
+    setLoggingOut(true)
+    try {
+      await logout()
+      navigate('/login', { replace: true })
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setLogoutError(err.message)
+      } else {
+        setLogoutError('Logout failed. Please try again.')
+      }
+    } finally {
+      setLoggingOut(false)
+    }
+  }
+
   return (
-    <div className="flex min-h-screen bg-page text-content">
+    <div className="flex h-screen overflow-hidden bg-page text-content">
       <aside
         className={cx(
-          'hidden w-64 shrink-0 flex-col justify-between border-r border-border p-4 lg:flex',
+          'hidden w-64 shrink-0 flex-col justify-between overflow-y-auto border-r border-border p-4 lg:sticky lg:top-0 lg:flex lg:h-screen',
           inverse ? 'bg-sidebar-inverse text-on-sidebar-inverse' : 'bg-sidebar text-on-sidebar',
         )}
       >
@@ -68,8 +92,8 @@ export function DashboardShell({
         <p className="font-label text-label-sm text-muted">Nivas · frontend foundation</p>
       </aside>
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex items-center justify-between gap-4 border-b border-border bg-surface px-4 py-3 sm:px-6">
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        <header className="z-30 flex shrink-0 items-center justify-between gap-4 border-b border-border bg-surface px-4 py-3 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <div className="lg:hidden">
               <AppBrand inverse={inverse} />
@@ -81,8 +105,32 @@ export function DashboardShell({
               ) : null}
             </div>
           </div>
-          <ThemeToggle />
+          <div className="flex items-center gap-3">
+            {status === 'authenticated' ? (
+              <div className="hidden flex-col items-end sm:flex">
+                <span className="max-w-[220px] truncate font-label text-label-sm text-muted">
+                  {(profile?.email as string | undefined) ?? 'Signed in'}
+                </span>
+              </div>
+            ) : null}
+            {status === 'authenticated' ? (
+              <button
+                type="button"
+                onClick={() => void handleLogout()}
+                disabled={loggingOut}
+                className="rounded border border-border bg-surface-lowest px-3 py-2 font-label text-label-md text-content transition-colors duration-state-change hover:bg-surface-low disabled:opacity-60"
+              >
+                {loggingOut ? 'Signing out…' : 'Sign out'}
+              </button>
+            ) : null}
+            <ThemeToggle />
+          </div>
         </header>
+        {logoutError ? (
+          <div className="border-b border-border bg-surface-lowest px-4 py-2 text-body-sm text-error sm:px-6 lg:px-8" role="status">
+            {logoutError}
+          </div>
+        ) : null}
 
         <nav
           aria-label={`${title} quick navigation`}
@@ -103,7 +151,7 @@ export function DashboardShell({
           ))}
         </nav>
 
-        <main className="flex-1 px-4 py-8 sm:px-6 lg:px-8">{children}</main>
+        <main className="flex-1 overflow-y-auto px-4 py-8 sm:px-6 lg:px-8">{children}</main>
       </div>
     </div>
   )

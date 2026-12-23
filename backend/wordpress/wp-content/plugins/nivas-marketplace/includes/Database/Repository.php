@@ -49,6 +49,23 @@ abstract class Repository {
 		return PreparedSql::prepare( $this->db, $sql, $args );
 	}
 
+	/** Execute raw SQL on dedicated connection (use only with prepared/controlled SQL). */
+	final public function query( string $sql ) {
+		return $this->db->query( $sql );
+	}
+
+	final public function begin_transaction(): void {
+		$this->db->query( 'START TRANSACTION' );
+	}
+
+	final public function commit(): void {
+		$this->db->query( 'COMMIT' );
+	}
+
+	final public function rollback(): void {
+		$this->db->query( 'ROLLBACK' );
+	}
+
 	/**
 	 * Execute a prepared SELECT and return rows as objects.
 	 *

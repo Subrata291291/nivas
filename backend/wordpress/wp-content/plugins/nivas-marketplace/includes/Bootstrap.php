@@ -31,6 +31,7 @@ final class Bootstrap {
 		Config\Capabilities::register_hooks();
 		REST\RestRegistrar::register_hooks();
 		Admin\HealthPage::register_hooks();
+		Admin\ListingReviewPage::register_hooks();
 		Admin\Notices::register_hooks();
 	}
 }

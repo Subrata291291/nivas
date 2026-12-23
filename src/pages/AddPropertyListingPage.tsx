@@ -10,6 +10,7 @@ import {
   firstNameForStep,
   findFirstInvalidStep,
   firstErrorField,
+  parseInrAmount,
   validateStep,
 } from '../components/add-property-listing/model'
 import type {
@@ -27,6 +28,8 @@ import {
   PhotosStep,
   ReviewStep,
 } from '../components/add-property-listing/steps'
+import { api } from '../api/client'
+import { ApiError, type BrokerListingMutationRequest, type BrokerListingMutationResponse } from '../api/types'
 
 const ACCEPTED_PHOTO_TYPES = ['image/jpeg', 'image/png']
 const MAX_PHOTO_BYTES = 10 * 1024 * 1024
@@ -36,9 +39,89 @@ const FOCUS_CLASS =
 function createDraft(): ListingDraft {
   return {
     ...INITIAL_DRAFT,
-    amenities: [...INITIAL_DRAFT.amenities],
-    features: [...INITIAL_DRAFT.features],
-    photos: INITIAL_DRAFT.photos.map((photo) => ({ ...photo })),
+    // Start empty for real use (avoid demo-prefilled business data being submitted accidentally).
+    title: '',
+    propertyType: '',
+    listingFor: '',
+    askingPrice: '',
+    reraId: '',
+    bedrooms: '',
+    bathrooms: '',
+    carpetArea: '',
+    floor: '',
+    propertyAge: '',
+    amenities: [],
+    country: 'India',
+    state: '',
+    city: '',
+    locality: '',
+    landmark: '',
+    exactAddress: '',
+    photos: [],
+    description: '',
+    features: [],
+    confirmation: false,
+  }
+}
+
+function toBackendPropertyType(ui: ListingDraft['propertyType']): string {
+  switch (ui) {
+    case 'Apartment':
+      return 'apartment'
+    case 'Independent Villa':
+      return 'independent_house'
+    case 'Penthouse':
+      return 'apartment' // closest allowed backend value; original preserved in details_json
+    case 'Commercial Office':
+      return 'commercial'
+    case 'Residential Plot':
+      return 'plot'
+    default:
+      return ''
+  }
+}
+
+function makeApproxMapCell(draft: ListingDraft): string {
+  const parts = [draft.country || 'IN', draft.state, draft.city, draft.locality]
+    .map((p) => p.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, ''))
+    .filter(Boolean)
+  const base = parts.join('_') || 'manual'
+  // backend allows /^[A-Za-z0-9_\-:.]+$/ max 32 chars
+  const safe = base.replace(/[^A-Za-z0-9_\-:.]/g, '').slice(0, 32)
+  return safe || 'manual'
+}
+
+function buildPayload(draft: ListingDraft): BrokerListingMutationRequest {
+  const amount = parseInrAmount(draft.askingPrice)
+  const priceMinorUnits = amount === null ? null : Math.round(amount * 100)
+  return {
+    title: draft.title.trim(),
+    description: draft.description.trim(),
+    property_type: toBackendPropertyType(draft.propertyType),
+    city: draft.city.trim(),
+    area_locality: draft.locality.trim(),
+    approx_map_cell: makeApproxMapCell(draft),
+    price_minor_units: priceMinorUnits,
+    currency_code: 'INR',
+    details_json: {
+      listing_for: draft.listingFor,
+      rera_id: draft.reraId.trim(),
+      bedrooms: draft.bedrooms,
+      bathrooms: draft.bathrooms,
+      carpet_area_sqft: draft.carpetArea.trim(),
+      floor: draft.floor.trim(),
+      property_age: draft.propertyAge,
+      amenities: draft.amenities,
+      country: draft.country,
+      state: draft.state.trim(),
+      landmark: draft.landmark.trim(),
+      features: draft.features,
+      ui_property_type: draft.propertyType,
+      // Exact address intentionally NOT sent to avoid leaking it via any future public details_json exposure.
+      // Photos are not uploaded (no backend photo endpoint/storage); only metadata kept for UI context.
+      photos_count: draft.photos.length,
+      photo_names: draft.photos.map((p) => p.name).slice(0, 20),
+    },
   }
 }
 
@@ -47,10 +130,16 @@ export function AddPropertyListingPage() {
   const [currentStep, setCurrentStep] = useState<StepNumber>(1)
   const [errors, setErrors] = useState<FormErrors>({})
   const [bannerVisible, setBannerVisible] = useState(false)
-  const [demoSubmitted, setDemoSubmitted] = useState(false)
+  const [submitted, setSubmitted] = useState(false)
+  const [submittedListingId, setSubmittedListingId] = useState<number | null>(null)
   const [draftBadgeVisible, setDraftBadgeVisible] = useState(false)
   const [photoMessage, setPhotoMessage] = useState<string | null>(null)
   const [photoMessageIsError, setPhotoMessageIsError] = useState(false)
+  const [listingId, setListingId] = useState<number | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
+  const [statusMessage, setStatusMessage] = useState<string | null>(null)
+  const [statusError, setStatusError] = useState<string | null>(null)
   const objectUrlsRef = useRef<Set<string>>(new Set())
 
   useEffect(() => {
@@ -72,7 +161,8 @@ export function AddPropertyListingPage() {
   const updateField = useCallback<UpdateField>((field, value) => {
     setDraft((current) => ({ ...current, [field]: value }))
     setErrors((current) => ({ ...current, [field]: undefined }))
-    setDemoSubmitted(false)
+    setSubmitted(false)
+    setStatusError(null)
   }, [])
 
   const toggleAmenity = useCallback((amenity: string) => {
@@ -82,7 +172,7 @@ export function AddPropertyListingPage() {
         ? current.amenities.filter((item) => item !== amenity)
         : [...current.amenities, amenity],
     }))
-    setDemoSubmitted(false)
+    setSubmitted(false)
   }, [])
 
   const toggleFeature = useCallback((feature: string) => {
@@ -92,7 +182,7 @@ export function AddPropertyListingPage() {
         ? current.features.filter((item) => item !== feature)
         : [...current.features, feature],
     }))
-    setDemoSubmitted(false)
+    setSubmitted(false)
   }, [])
 
   const handlePhotoFiles = useCallback((files: File[]) => {
@@ -131,12 +221,12 @@ export function AddPropertyListingPage() {
       setPhotoMessage(
         `Skipped ${skipped.length} file${skipped.length === 1 ? '' : 's'}: ${preview}${
           skipped.length > 2 ? '…' : ''
-        }`,
+        }. Photo upload to server is not connected yet; previews are local only.`,
       )
       setPhotoMessageIsError(true)
     } else if (additions.length > 0) {
       setPhotoMessage(
-        `${additions.length} photo${additions.length === 1 ? '' : 's'} added to this browser preview only. Nothing was uploaded or saved.`,
+        `${additions.length} photo${additions.length === 1 ? '' : 's'} added as local preview only. Photo upload/storage is not yet connected to a backend endpoint, so photo files are not saved to the server.`,
       )
       setPhotoMessageIsError(false)
     } else {
@@ -145,22 +235,21 @@ export function AddPropertyListingPage() {
     }
 
     setErrors((current) => ({ ...current, photos: undefined }))
-    setDemoSubmitted(false)
+    setSubmitted(false)
   }, [])
 
   const removePhoto = useCallback((id: string) => {
-    const removed = draft.photos.find((photo) => photo.id === id)
-    if (removed?.isLocalPreview) {
-      URL.revokeObjectURL(removed.src)
-      objectUrlsRef.current.delete(removed.src)
-    }
-    setDraft((current) => ({
-      ...current,
-      photos: current.photos.filter((photo) => photo.id !== id),
-    }))
+    setDraft((current) => {
+      const removed = current.photos.find((photo) => photo.id === id)
+      if (removed?.isLocalPreview) {
+        URL.revokeObjectURL(removed.src)
+        objectUrlsRef.current.delete(removed.src)
+      }
+      return { ...current, photos: current.photos.filter((photo) => photo.id !== id) }
+    })
     setPhotoMessage(null)
-    setDemoSubmitted(false)
-  }, [draft.photos])
+    setSubmitted(false)
+  }, [])
 
   const movePhoto = useCallback((id: string, direction: 'left' | 'right') => {
     setDraft((current) => {
@@ -174,7 +263,7 @@ export function AddPropertyListingPage() {
       photos.splice(targetIndex, 0, photo)
       return { ...current, photos }
     })
-    setDemoSubmitted(false)
+    setSubmitted(false)
   }, [])
 
   function focusField(field: keyof ListingDraft) {
@@ -216,8 +305,59 @@ export function AddPropertyListingPage() {
     setCurrentStep(target)
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function saveDraftToBackend(showBadge: boolean): Promise<number | null> {
+    if (saving || submitting) return listingId
+    setSaving(true)
+    setStatusError(null)
+    try {
+      const payload = buildPayload(draft)
+      if (listingId) {
+        const res = await api.patch<BrokerListingMutationResponse>(`/broker/listings/${listingId}`, payload)
+        const id = res?.data?.listing?.id ?? listingId
+        setListingId(id)
+        if (showBadge) { setDraftBadgeVisible(true); setStatusMessage('Draft saved to server.') }
+        return id
+      }
+      const res = await api.post<BrokerListingMutationResponse>('/broker/listings', payload)
+      const id = res?.data?.listing?.id ?? null
+      if (typeof id === 'number' && id > 0) {
+        setListingId(id)
+        if (showBadge) { setDraftBadgeVisible(true); setStatusMessage('Draft saved to server.') }
+        return id
+      }
+      setStatusError('Listing was created but no listing ID was returned. Please refresh My properties.')
+      return null
+    } catch (err) {
+      const msg = err instanceof ApiError ? err.message : 'Could not save listing.'
+      setStatusError(msg)
+      return null
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function handleSaveDraft() {
+    if (submitted) return
+    // Minimal validation for draft: require core fields backend requires.
+    const payload = buildPayload(draft)
+    const missing: string[] = []
+    if (!payload.title) missing.push('title')
+    if (!payload.description) missing.push('description')
+    if (!payload.property_type) missing.push('property type')
+    if (!payload.city) missing.push('city')
+    if (!payload.area_locality) missing.push('locality')
+    if (!payload.approx_map_cell) missing.push('map cell')
+    if (missing.length > 0) {
+      setStatusError(`Please fill required fields before saving: ${missing.join(', ')}.`)
+      return
+    }
+    await saveDraftToBackend(true)
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    setStatusError(null)
+    setStatusMessage(null)
 
     if (currentStep < 6) {
       const nextErrors = validateStep(currentStep, draft)
@@ -225,7 +365,14 @@ export function AddPropertyListingPage() {
         showStepErrors(nextErrors, currentStep)
         return
       }
-
+      // Persist progress when moving forward (best effort) to avoid data loss.
+      if (!saving && !submitting && !submitted) {
+        const payload = buildPayload(draft)
+        const hasCore = payload.title && payload.description && payload.property_type && payload.city && payload.area_locality
+        if (hasCore) {
+          void saveDraftToBackend(false)
+        }
+      }
       setErrors({})
       setBannerVisible(false)
       setCurrentStep((currentStep + 1) as StepNumber)
@@ -239,15 +386,37 @@ export function AddPropertyListingPage() {
       return
     }
 
-    setErrors({})
-    setBannerVisible(false)
-    setDemoSubmitted(true)
+    if (submitting || saving || submitted) return
+    setSubmitting(true)
+    try {
+      const payload = buildPayload(draft)
+      let id = listingId
+      if (id) {
+        const res = await api.patch<BrokerListingMutationResponse>(`/broker/listings/${id}`, payload)
+        id = res?.data?.listing?.id ?? id
+        setListingId(id)
+      } else {
+        const res = await api.post<BrokerListingMutationResponse>('/broker/listings', payload)
+        id = res?.data?.listing?.id ?? null
+        if (typeof id === 'number' && id > 0) setListingId(id)
+      }
+      setErrors({})
+      setBannerVisible(false)
+      setSubmittedListingId(typeof id === 'number' && id > 0 ? id : null)
+      setSubmitted(true)
+      setStatusMessage(null)
+    } catch (err) {
+      const msg = err instanceof ApiError ? err.message : 'Could not submit listing.'
+      setStatusError(msg)
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   const nextLabel =
     currentStep < 6
       ? `Next: ${STEP_LABELS[currentStep as Exclude<StepNumber, 6>]}`
-      : 'Submit for approval'
+      : (submitting ? 'Submitting...' : (submitted ? 'Submitted' : 'Submit for approval'))
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-4">
@@ -279,14 +448,26 @@ export function AddPropertyListingPage() {
               role="status"
               className="rounded-full bg-success-container px-3 py-1 font-label text-label-md text-on-success-container"
             >
-              Draft saved in this tab only
+              {statusMessage ?? 'Draft saved to server.'}
             </span>
           ) : null}
-          <Button variant="secondary" size="sm" onClick={() => setDraftBadgeVisible(true)}>
-            Save draft
+          <Button variant="secondary" size="sm" onClick={() => { void handleSaveDraft() }} disabled={saving || submitting || submitted}>
+            {saving ? 'Saving...' : (submitted ? 'Submitted' : 'Save draft')}
           </Button>
         </div>
       </div>
+
+      {statusError ? (
+        <div role="alert" className="mx-auto w-full max-w-4xl rounded-md bg-error-container p-4 text-on-error-container text-body-sm">
+          <p className="font-title text-title-sm">Could not save listing</p>
+          <p>{statusError}</p>
+        </div>
+      ) : null}
+      {statusMessage && !draftBadgeVisible ? (
+        <div role="status" className="mx-auto w-full max-w-4xl rounded-md bg-success-container p-4 text-on-success-container text-body-sm">
+          {statusMessage}
+        </div>
+      ) : null}
 
       <nav
         aria-label="Listing creation steps"
@@ -353,7 +534,7 @@ export function AddPropertyListingPage() {
 
       <form
         noValidate
-        onSubmit={handleSubmit}
+        onSubmit={(e) => { void handleSubmit(e) }}
         className="mx-auto flex w-full max-w-4xl flex-col gap-6 lg:px-6"
       >
         {currentStep === 1 ? (
@@ -394,35 +575,36 @@ export function AddPropertyListingPage() {
             draft={draft}
             errors={errors}
             updateField={updateField}
-            demoSubmitted={demoSubmitted}
+            submission={submitted ? { listingId: submittedListingId ?? listingId, title: draft.title } : null}
           />
         ) : null}
 
         <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
           <div className="flex items-center gap-3">
-            <Button
-              variant="secondary"
-              disabled={currentStep === 1}
-              onClick={() => goToStep((currentStep - 1) as StepNumber)}
-              className="px-5"
-            >
-              Previous
-            </Button>
-            <button
-              type="button"
-              onClick={() => setBannerVisible(true)}
-              className={cx(
-                'font-label text-label-md text-muted underline hover:text-content',
-                FOCUS_CLASS,
-              )}
-            >
-              Preview validation error
-            </button>
+            {!submitted ? (
+              <Button
+                variant="secondary"
+                disabled={currentStep === 1 || submitting || saving}
+                onClick={() => goToStep((currentStep - 1) as StepNumber)}
+                className="px-5"
+              >
+                Previous
+              </Button>
+            ) : null}
+            <p className="text-body-sm text-muted">
+              {(submittedListingId ?? listingId) ? `Server listing ID: #${submittedListingId ?? listingId}` : 'Not saved to server yet.'}
+            </p>
           </div>
 
-          <Button type="submit" className="px-6">
-            {nextLabel}
-          </Button>
+          {submitted ? (
+            <Link to="/seller/dashboard?tab=my-properties" className={cx('inline-flex items-center rounded bg-brand px-6 py-2 font-label text-label-lg text-on-brand', FOCUS_CLASS)}>
+              Go to My Properties
+            </Link>
+          ) : (
+            <Button type="submit" className="px-6" disabled={submitting || saving}>
+              {nextLabel}
+            </Button>
+          )}
         </div>
       </form>
     </div>

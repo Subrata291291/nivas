@@ -18,10 +18,6 @@ export function SellerBrokerTabs({ active, onChange }: SellerBrokerTabsProps) {
         >
           {SELLER_MODULES.map((module) => {
             const selected = module.id === active
-            const countTone =
-              'tone' in module && module.tone === 'brand'
-                ? 'bg-brand text-on-brand'
-                : 'bg-surface-container text-content'
 
             return (
               <button
@@ -43,16 +39,6 @@ export function SellerBrokerTabs({ active, onChange }: SellerBrokerTabsProps) {
                   {module.icon}
                 </span>
                 <span>{module.label}</span>
-                {'count' in module ? (
-                  <span
-                    className={cx(
-                      'rounded-full px-2 py-0.5 font-label text-label-md tabular-nums',
-                      countTone,
-                    )}
-                  >
-                    {module.count}
-                  </span>
-                ) : null}
               </button>
             )
           })}

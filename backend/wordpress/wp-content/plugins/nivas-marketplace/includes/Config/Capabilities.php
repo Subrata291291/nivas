@@ -30,12 +30,14 @@ final class Capabilities {
 	 * @var array<string, list<string>>
 	 */
 	public const CAPABILITIES = array(
-		'nivas_access_admin_health' => array( 'administrator' ),
-		'nivas_use_rest_api'        => array( 'administrator', 'nivas_ops' ),
-		'nivas_manage_platform'     => array( 'administrator', 'nivas_ops' ),
-		'nivas_audit_view'          => array( 'administrator', 'nivas_auditor' ),
-		'nivas_view_own_account'    => array( 'administrator', 'nivas_buyer', 'nivas_seller', 'nivas_broker', 'nivas_ops' ),
-		'nivas_manage_own_account'  => array( 'administrator', 'nivas_buyer', 'nivas_seller', 'nivas_broker' ),
+		'nivas_access_admin_health'          => array( 'administrator' ),
+		'nivas_use_rest_api'                 => array( 'administrator', 'nivas_ops' ),
+		'nivas_manage_platform'              => array( 'administrator', 'nivas_ops' ),
+		'nivas_review_broker_profile_changes' => array( 'administrator' ),
+		'nivas_review_listings'              => array( 'administrator' ),
+		'nivas_audit_view'                   => array( 'administrator', 'nivas_auditor' ),
+		'nivas_view_own_account'             => array( 'administrator', 'nivas_buyer', 'nivas_seller', 'nivas_broker', 'nivas_ops' ),
+		'nivas_manage_own_account'           => array( 'administrator', 'nivas_buyer', 'nivas_seller', 'nivas_broker' ),
 	);
 
 	public static function register_hooks(): void {

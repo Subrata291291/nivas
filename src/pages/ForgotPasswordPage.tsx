@@ -4,6 +4,8 @@ import { Link } from 'react-router-dom'
 import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
 import { cx } from '../lib/cx'
+import { api } from '../api/client'
+import { ApiError, type ApiMessageResponse, type PasswordResetRequestPayload } from '../api/types'
 
 type FormField = 'email'
 
@@ -21,8 +23,6 @@ const INPUT_CLASS =
   'w-full rounded border border-border bg-input px-3.5 py-2.5 font-body text-body-md text-content placeholder:text-outline focus:border-brand focus:ring-1 focus:ring-brand'
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-
-const DEMO_MESSAGE = 'Demo only — no reset email was sent. Nothing was submitted to a server.'
 
 function validateForm(values: FormValues): FormErrors {
   const errors: FormErrors = {}
@@ -50,6 +50,8 @@ export function ForgotPasswordPage() {
   const [values, setValues] = useState<FormValues>(INITIAL_VALUES)
   const [errors, setErrors] = useState<FormErrors>({})
   const [status, setStatus] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [submitting, setSubmitting] = useState(false)
 
   useEffect(() => {
     const previousTitle = document.title
@@ -59,7 +61,7 @@ export function ForgotPasswordPage() {
     }
   }, [])
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
 
     const nextErrors = validateForm(values)
@@ -67,10 +69,33 @@ export function ForgotPasswordPage() {
 
     if (Object.keys(nextErrors).length > 0) {
       setStatus(null)
+      setError(null)
       return
     }
 
-    setStatus(DEMO_MESSAGE)
+    if (submitting) return
+    setSubmitting(true)
+    setStatus(null)
+    setError(null)
+    try {
+      const payload: PasswordResetRequestPayload = { email: values.email.trim().toLowerCase() }
+      const res = await api.post<ApiMessageResponse>('/broker/password/reset/request', payload)
+      setStatus(res?.message || 'If the account is eligible, a password reset email will be sent.')
+    } catch (err) {
+      if (err instanceof ApiError) {
+        if (err.code === 'nivas_rate_limited' || err.status === 429) {
+          setError('Too many requests. Please try again later.')
+        } else if (err.isNetworkError) {
+          setError('Network error. Please check your connection and try again.')
+        } else {
+          setError(err.message || 'Could not request a password reset. Please try again.')
+        }
+      } else {
+        setError('Could not request a password reset. Please try again.')
+      }
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   return (
@@ -96,7 +121,7 @@ export function ForgotPasswordPage() {
             type="email"
             required
             value={values.email}
-            placeholder="aarav.mehta@example.in"
+            placeholder="you@example.com"
             autoComplete="email"
             aria-invalid={Boolean(errors.email)}
             aria-describedby={errors.email ? 'forgot-email-error' : undefined}
@@ -104,6 +129,7 @@ export function ForgotPasswordPage() {
               setValues((current) => ({ ...current, email: event.target.value }))
               setErrors((current) => ({ ...current, email: undefined }))
               setStatus(null)
+              setError(null)
             }}
             className={cx(
               INPUT_CLASS,
@@ -113,8 +139,8 @@ export function ForgotPasswordPage() {
           <FieldError id="forgot-email-error" message={errors.email} />
         </label>
 
-        <Button id="send-reset-btn" type="submit" className="w-full py-2.5">
-          Send reset link
+        <Button id="send-reset-btn" type="submit" className="w-full py-2.5" disabled={submitting}>
+          {submitting ? 'Sending…' : 'Send reset link'}
         </Button>
       </form>
 
@@ -131,9 +157,13 @@ export function ForgotPasswordPage() {
         </div>
       ) : null}
 
+      {error ? (
+        <p role="alert" className="text-body-sm text-error">{error}</p>
+      ) : null}
+
       <div className="border-t border-border pt-4 text-center">
         <Link
-          to="/auth/login"
+          to="/login"
           className="inline-flex items-center gap-1.5 text-label-lg font-label text-brand hover:underline"
         >
           <span className="material-symbols-outlined text-title-md" aria-hidden="true">
