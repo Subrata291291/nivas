@@ -29,7 +29,12 @@ import {
   ReviewStep,
 } from '../components/add-property-listing/steps'
 import { api } from '../api/client'
-import { ApiError, type BrokerListingMutationRequest, type BrokerListingMutationResponse } from '../api/types'
+import {
+  ApiError,
+  type BrokerListingImageUploadResponse,
+  type BrokerListingMutationRequest,
+  type BrokerListingMutationResponse,
+} from '../api/types'
 
 const ACCEPTED_PHOTO_TYPES = ['image/jpeg', 'image/png']
 const MAX_PHOTO_BYTES = 10 * 1024 * 1024
@@ -140,7 +145,10 @@ export function AddPropertyListingPage() {
   const [submitting, setSubmitting] = useState(false)
   const [statusMessage, setStatusMessage] = useState<string | null>(null)
   const [statusError, setStatusError] = useState<string | null>(null)
+  const [uploadingImages, setUploadingImages] = useState(false)
   const objectUrlsRef = useRef<Set<string>>(new Set())
+  const draftRef = useRef<ListingDraft>(draft)
+  draftRef.current = draft
 
   useEffect(() => {
     const previousTitle = document.title
@@ -209,6 +217,11 @@ export function AddPropertyListingPage() {
         alt: file.name,
         name: file.name,
         isLocalPreview: true,
+        file,
+        uploadStatus: 'local',
+        uploadError: null,
+        serverImageId: null,
+        serverFileUrl: null,
       })
     })
 
@@ -219,14 +232,12 @@ export function AddPropertyListingPage() {
     if (skipped.length > 0) {
       const preview = skipped.slice(0, 2).join(', ')
       setPhotoMessage(
-        `Skipped ${skipped.length} file${skipped.length === 1 ? '' : 's'}: ${preview}${
-          skipped.length > 2 ? '…' : ''
-        }. Photo upload to server is not connected yet; previews are local only.`,
+        `Skipped ${skipped.length} file${skipped.length === 1 ? '' : 's'}: ${preview}${skipped.length > 2 ? '…' : ''}. ${additions.length > 0 ? 'Other selected photos were added and will upload after the listing is saved.' : ''}`.trim(),
       )
       setPhotoMessageIsError(true)
     } else if (additions.length > 0) {
       setPhotoMessage(
-        `${additions.length} photo${additions.length === 1 ? '' : 's'} added as local preview only. Photo upload/storage is not yet connected to a backend endpoint, so photo files are not saved to the server.`,
+        `${additions.length} photo${additions.length === 1 ? '' : 's'} selected. Actual upload will start after the listing is submitted and a server listing ID is confirmed.`,
       )
       setPhotoMessageIsError(false)
     } else {
@@ -336,6 +347,64 @@ export function AddPropertyListingPage() {
     }
   }
 
+  function updatePhotoUpload(photoId: string, patch: Partial<ListingPhoto>) {
+    setDraft((current) => ({
+      ...current,
+      photos: current.photos.map((p) => (p.id === photoId ? { ...p, ...patch } : p)),
+    }))
+  }
+
+  async function uploadPendingImages(targetListingId: number): Promise<{ uploaded: number; failed: number; remaining: number }> {
+    const photos = draftRef.current.photos
+    const pending = photos.filter((p) => p.file && p.uploadStatus !== 'uploaded' && p.uploadStatus !== 'uploading')
+    if (pending.length === 0) {
+      const failed = photos.filter((p) => p.uploadStatus === 'failed').length
+      const uploaded = photos.filter((p) => p.uploadStatus === 'uploaded').length
+      return { uploaded, failed, remaining: failed }
+    }
+
+    setUploadingImages(true)
+    let uploadedCount = photos.filter((p) => p.uploadStatus === 'uploaded').length
+    let failedCount = 0
+
+    for (let index = 0; index < pending.length; index += 1) {
+      const photo = pending[index]
+      const file = photo.file
+      if (!file) continue
+      updatePhotoUpload(photo.id, { uploadStatus: 'uploading', uploadError: null })
+      try {
+        const form = new FormData()
+        form.append('file', file, file.name)
+        form.append('alt_text', photo.alt || file.name)
+        // Preserve current ordering as sort_order (1-based).
+        const sortOrder = Math.max(1, photos.findIndex((p) => p.id === photo.id) + 1)
+        form.append('sort_order', String(sortOrder))
+        const res = await api.postMultipart<BrokerListingImageUploadResponse>(
+          `/broker/listings/${targetListingId}/images`,
+          form,
+        )
+        const image = res?.data?.image
+        updatePhotoUpload(photo.id, {
+          uploadStatus: 'uploaded',
+          uploadError: null,
+          serverImageId: typeof image?.id === 'number' ? image.id : photo.serverImageId ?? null,
+          serverFileUrl: typeof image?.file_url === 'string' ? image.file_url : photo.serverFileUrl ?? null,
+        })
+        uploadedCount += 1
+      } catch (err) {
+        const msg = err instanceof ApiError ? err.message : 'Image upload failed.'
+        updatePhotoUpload(photo.id, { uploadStatus: 'failed', uploadError: msg })
+        failedCount += 1
+      }
+    }
+
+    setUploadingImages(false)
+    const latest = draftRef.current.photos
+    const remaining = latest.filter((p) => p.file && p.uploadStatus !== 'uploaded').length
+    const failed = latest.filter((p) => p.uploadStatus === 'failed').length
+    return { uploaded: latest.filter((p) => p.uploadStatus === 'uploaded').length || uploadedCount, failed, remaining }
+  }
+
   async function handleSaveDraft() {
     if (submitted) return
     // Minimal validation for draft: require core fields backend requires.
@@ -352,6 +421,21 @@ export function AddPropertyListingPage() {
       return
     }
     await saveDraftToBackend(true)
+  }
+
+  async function handleRetryImageUploads() {
+    const id = submittedListingId ?? listingId
+    if (!id || uploadingImages) return
+    setStatusError(null)
+    setStatusMessage('Retrying failed photo uploads...')
+    const result = await uploadPendingImages(id)
+    if (result.failed > 0 || result.remaining > 0) {
+      setStatusError(`Listing submitted for review, but ${result.failed || result.remaining} photo${(result.failed || result.remaining) === 1 ? '' : 's'} could not be uploaded. You can retry failed uploads.`)
+      setStatusMessage(`Listing submitted (ID #${id}). ${result.uploaded} photo${result.uploaded === 1 ? '' : 's'} uploaded.`)
+    } else {
+      setStatusError(null)
+      setStatusMessage(`Listing submitted (ID #${id}). All ${result.uploaded} photo${result.uploaded === 1 ? '' : 's'} uploaded for admin review.`)
+    }
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -400,13 +484,35 @@ export function AddPropertyListingPage() {
         id = res?.data?.listing?.id ?? null
         if (typeof id === 'number' && id > 0) setListingId(id)
       }
+
+      const confirmedId = typeof id === 'number' && id > 0 ? id : null
+      if (!confirmedId) {
+        throw new Error('Listing was saved but no server listing ID was returned.')
+      }
+
       setErrors({})
       setBannerVisible(false)
-      setSubmittedListingId(typeof id === 'number' && id > 0 ? id : null)
+      setSubmittedListingId(confirmedId)
       setSubmitted(true)
       setStatusMessage(null)
+      setStatusError(null)
+
+      // Upload actual image files after listing ID is confirmed.
+      const pendingPhotos = draftRef.current.photos.filter((p) => p.file && p.uploadStatus !== 'uploaded')
+      if (pendingPhotos.length > 0) {
+        setStatusMessage(`Listing submitted. Uploading ${pendingPhotos.length} photo${pendingPhotos.length === 1 ? '' : 's'}...`)
+        const result = await uploadPendingImages(confirmedId)
+        if (result.failed > 0 || result.remaining > 0) {
+          setStatusError(`Listing submitted for review, but ${result.failed || result.remaining} photo${(result.failed || result.remaining) === 1 ? '' : 's'} could not be uploaded. You can retry failed uploads.`)
+          setStatusMessage(`Listing submitted (ID #${confirmedId}). ${result.uploaded} photo${result.uploaded === 1 ? '' : 's'} uploaded.`)
+        } else {
+          setStatusMessage(`Listing submitted (ID #${confirmedId}). All ${result.uploaded} photo${result.uploaded === 1 ? '' : 's'} uploaded for admin review.`)
+        }
+      } else {
+        setStatusMessage(`Listing submitted for review (ID #${confirmedId}).`)
+      }
     } catch (err) {
-      const msg = err instanceof ApiError ? err.message : 'Could not submit listing.'
+      const msg = err instanceof ApiError ? err.message : (err instanceof Error ? err.message : 'Could not submit listing.')
       setStatusError(msg)
     } finally {
       setSubmitting(false)
@@ -577,6 +683,18 @@ export function AddPropertyListingPage() {
             updateField={updateField}
             submission={submitted ? { listingId: submittedListingId ?? listingId, title: draft.title } : null}
           />
+        ) : null}
+
+        {submitted && draft.photos.some((p) => p.file && p.uploadStatus !== 'uploaded') ? (
+          <div className="rounded-md border border-warning/30 bg-warning-container p-4 text-body-sm text-on-warning-container">
+            <p className="font-title text-title-sm">Some photos are not uploaded</p>
+            <p className="mt-1">The listing was submitted, but one or more selected photos still need upload. Failed uploads can be retried without creating another listing.</p>
+            <div className="mt-3">
+              <Button variant="secondary" onClick={() => { void handleRetryImageUploads() }} disabled={uploadingImages || submitting || saving}>
+                {uploadingImages ? 'Uploading photos...' : 'Retry failed photo uploads'}
+              </Button>
+            </div>
+          </div>
         ) : null}
 
         <div className="flex flex-wrap items-center justify-between gap-4 pt-2">

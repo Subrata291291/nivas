@@ -600,7 +600,7 @@ export function PhotosStep({
       >
         {photos.length === 0 ? (
           <p className="rounded-md border border-border bg-surface-low p-4 text-body-md text-muted sm:col-span-3">
-            No photos in this demo draft. Add at least 3 photos to continue.
+            No photos selected. Add at least 3 photos to continue.
           </p>
         ) : null}
 
@@ -630,8 +630,23 @@ export function PhotosStep({
                   Cover
                 </span>
               ) : null}
+              {photo.uploadStatus ? (
+                <span className={cx(
+                  'absolute right-2 top-2 rounded-full px-2 py-0.5 font-label text-label-md',
+                  photo.uploadStatus === 'uploaded' && 'bg-success-container text-on-success-container',
+                  photo.uploadStatus === 'uploading' && 'bg-surface-lowest text-content border border-border',
+                  photo.uploadStatus === 'failed' && 'bg-error-container text-on-error-container',
+                  photo.uploadStatus === 'local' && 'bg-surface-lowest text-muted border border-border',
+                )}>
+                  {photo.uploadStatus === 'uploaded' ? 'Uploaded' : photo.uploadStatus === 'uploading' ? 'Uploading…' : photo.uploadStatus === 'failed' ? 'Upload failed' : 'Selected'}
+                </span>
+              ) : null}
             </div>
-            <figcaption className="flex items-center justify-between gap-2 border-t border-border p-2.5">
+            <figcaption className="flex flex-col gap-2 border-t border-border p-2.5">
+              {photo.uploadStatus === 'failed' && photo.uploadError ? (
+                <p className="text-body-sm text-error" role="alert">{photo.uploadError}</p>
+              ) : null}
+              <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1">
                 <button
                   type="button"
@@ -668,6 +683,7 @@ export function PhotosStep({
               >
                 Remove
               </button>
+              </div>
             </figcaption>
           </figure>
         ))}

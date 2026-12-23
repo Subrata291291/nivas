@@ -207,3 +207,37 @@ export type BrokerListingMutationResponse = {
     listing?: BrokerListing;
   };
 };
+
+export type BrokerListingImage = {
+  id: number;
+  listing_id: number;
+  status: 'pending' | 'approved' | 'rejected' | string;
+  mime_type: string;
+  file_size_bytes: number;
+  original_filename: string;
+  alt_text: string | null;
+  sort_order: number;
+  submitted_at: string | null;
+  decided_at: string | null;
+  rejection_reason: string | null;
+  deleted_at: string | null;
+  created_at: string | null;
+  updated_at: string | null;
+  file_url: string;
+};
+
+export type BrokerListingImagesResponse = {
+  code: string;
+  message: string;
+  data?: {
+    images?: BrokerListingImage[];
+  };
+};
+
+export type BrokerListingImageUploadResponse = {
+  code: string;
+  message: string;
+  data?: {
+    image?: BrokerListingImage;
+  };
+};

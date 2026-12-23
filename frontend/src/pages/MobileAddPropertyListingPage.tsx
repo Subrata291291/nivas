@@ -23,7 +23,7 @@ import {
   MobileReviewStep,
 } from '../components/add-property-listing/mobile-steps'
 import { api } from '../api/client'
-import { ApiError, type BrokerListingMutationRequest, type BrokerListingMutationResponse } from '../api/types'
+import { ApiError, type BrokerListingImageUploadResponse, type BrokerListingMutationRequest, type BrokerListingMutationResponse } from '../api/types'
 
 const ACCEPTED_PHOTO_TYPES = ['image/jpeg', 'image/png']
 const MAX_PHOTO_BYTES = 10 * 1024 * 1024
@@ -57,6 +57,9 @@ export function MobileAddPropertyListingPage() {
   const [bannerVisible, setBannerVisible] = useState(false)
   const [submitted, setSubmitted] = useState(false)
   const [submittedListingId, setSubmittedListingId] = useState<number | null>(null)
+  const [uploadingImages, setUploadingImages] = useState(false)
+  const draftRef = useRef<ListingDraft>(draft)
+  draftRef.current = draft
   const [draftBadgeVisible, setDraftBadgeVisible] = useState(false)
   const [photoMessage, setPhotoMessage] = useState<string | null>(null)
   const [photoMessageIsError, setPhotoMessageIsError] = useState(false)
@@ -110,6 +113,40 @@ export function MobileAddPropertyListingPage() {
       setStatusError('Listing was created but no listing ID was returned.'); return null
     } catch (err) { setStatusError(err instanceof ApiError ? err.message : 'Could not save listing.'); return null } finally { setSaving(false) }
   }
+  function updatePhotoUpload(photoId: string, patch: Partial<ListingPhoto>) {
+    setDraft((current) => ({ ...current, photos: current.photos.map((p) => (p.id === photoId ? { ...p, ...patch } : p)) }))
+  }
+  async function uploadPendingImages(targetListingId: number): Promise<{ uploaded: number; failed: number; remaining: number }> {
+    const photos = draftRef.current.photos
+    const pending = photos.filter((p) => p.file && p.uploadStatus !== 'uploaded' && p.uploadStatus !== 'uploading')
+    if (pending.length === 0) { const failed = photos.filter((p)=>p.uploadStatus==='failed').length; return { uploaded: photos.filter((p)=>p.uploadStatus==='uploaded').length, failed, remaining: failed } }
+    setUploadingImages(true)
+    for (let index = 0; index < pending.length; index += 1) {
+      const photo = pending[index]; const file = photo.file; if (!file) continue
+      updatePhotoUpload(photo.id, { uploadStatus: 'uploading', uploadError: null })
+      try {
+        const form = new FormData(); form.append('file', file, file.name); form.append('alt_text', photo.alt || file.name)
+        const sortOrder = Math.max(1, photos.findIndex((p) => p.id === photo.id) + 1); form.append('sort_order', String(sortOrder))
+        const res = await api.postMultipart<BrokerListingImageUploadResponse>(`/broker/listings/${targetListingId}/images`, form)
+        const image = res?.data?.image
+        updatePhotoUpload(photo.id, { uploadStatus: 'uploaded', uploadError: null, serverImageId: typeof image?.id === 'number' ? image.id : photo.serverImageId ?? null, serverFileUrl: typeof image?.file_url === 'string' ? image.file_url : photo.serverFileUrl ?? null })
+      } catch (err) {
+        const msg = err instanceof ApiError ? err.message : 'Image upload failed.'
+        updatePhotoUpload(photo.id, { uploadStatus: 'failed', uploadError: msg })
+      }
+    }
+    setUploadingImages(false)
+    const latest = draftRef.current.photos
+    return { uploaded: latest.filter((p)=>p.uploadStatus==='uploaded').length, failed: latest.filter((p)=>p.uploadStatus==='failed').length, remaining: latest.filter((p)=>p.file && p.uploadStatus!=='uploaded').length }
+  }
+  async function handleRetryImageUploads() {
+    const id = submittedListingId ?? listingId
+    if (!id || uploadingImages) return
+    setStatusError(null); setStatusMessage('Retrying failed photo uploads...')
+    const result = await uploadPendingImages(id)
+    if (result.failed > 0 || result.remaining > 0) { setStatusError(`Listing submitted for review, but ${result.failed || result.remaining} photo${(result.failed || result.remaining) === 1 ? '' : 's'} could not be uploaded. You can retry failed uploads.`); setStatusMessage(`Listing submitted (ID #${id}). ${result.uploaded} photo${result.uploaded === 1 ? '' : 's'} uploaded.`) }
+    else { setStatusError(null); setStatusMessage(`Listing submitted (ID #${id}). All ${result.uploaded} photo${result.uploaded === 1 ? '' : 's'} uploaded for admin review.`) }
+  }
   async function handleSaveDraft() {
     if (submitted) return
     const payload = buildPayload(draft); const missing: string[] = []
@@ -131,8 +168,19 @@ export function MobileAddPropertyListingPage() {
       const payload = buildPayload(draft); let id = listingId
       if (id) { const res = await api.patch<BrokerListingMutationResponse>(`/broker/listings/${id}`, payload); id = res?.data?.listing?.id ?? id; setListingId(id) }
       else { const res = await api.post<BrokerListingMutationResponse>('/broker/listings', payload); id = res?.data?.listing?.id ?? null; if (typeof id === 'number' && id > 0) setListingId(id) }
-      setErrors({}); setBannerVisible(false); setSubmittedListingId(typeof id === 'number' && id > 0 ? id : null); setSubmitted(true); setStatusMessage(null)
-    } catch (err) { setStatusError(err instanceof ApiError ? err.message : 'Could not submit listing.') } finally { setSubmitting(false) }
+      const confirmedId = typeof id === 'number' && id > 0 ? id : null
+      if (!confirmedId) throw new Error('Listing was saved but no server listing ID was returned.')
+      setErrors({}); setBannerVisible(false); setSubmittedListingId(confirmedId); setSubmitted(true); setStatusMessage(null); setStatusError(null)
+      const pendingPhotos = draftRef.current.photos.filter((p) => p.file && p.uploadStatus !== 'uploaded')
+      if (pendingPhotos.length > 0) {
+        setStatusMessage(`Listing submitted. Uploading ${pendingPhotos.length} photo${pendingPhotos.length === 1 ? '' : 's'}...`)
+        const result = await uploadPendingImages(confirmedId)
+        if (result.failed > 0 || result.remaining > 0) { setStatusError(`Listing submitted for review, but ${result.failed || result.remaining} photo${(result.failed || result.remaining) === 1 ? '' : 's'} could not be uploaded. You can retry failed uploads.`); setStatusMessage(`Listing submitted (ID #${confirmedId}). ${result.uploaded} photo${result.uploaded === 1 ? '' : 's'} uploaded.`) }
+        else { setStatusMessage(`Listing submitted (ID #${confirmedId}). All ${result.uploaded} photo${result.uploaded === 1 ? '' : 's'} uploaded for admin review.`) }
+      } else {
+        setStatusMessage(`Listing submitted for review (ID #${confirmedId}).`)
+      }
+    } catch (err) { setStatusError(err instanceof ApiError ? err.message : (err instanceof Error ? err.message : 'Could not submit listing.')) } finally { setSubmitting(false) }
   }
 
   const stepLabel = STEP_LABELS[currentStep - 1]
@@ -177,6 +225,13 @@ export function MobileAddPropertyListingPage() {
           {currentStep === 4 ? <MobilePhotosStep photos={draft.photos} error={errors.photos} message={photoMessage} messageIsError={photoMessageIsError} onFiles={handlePhotoFiles} onRemove={removePhoto} onMove={movePhoto} /> : null}
           {currentStep === 5 ? <MobileDescriptionStep draft={draft} errors={errors} updateField={updateField} /> : null}
           {currentStep === 6 ? <MobileReviewStep draft={draft} errors={errors} updateField={updateField} submission={submitted ? { listingId: submittedListingId ?? listingId, title: draft.title } : null} /> : null}
+          {submitted && draft.photos.some((p) => p.file && p.uploadStatus !== 'uploaded') ? (
+            <div className="rounded-md border border-warning/30 bg-warning-container p-4 text-body-sm text-on-warning-container">
+              <p className="font-title text-title-sm">Some photos are not uploaded</p>
+              <p className="mt-1">The listing was submitted, but one or more selected photos still need upload. You can retry without creating another listing.</p>
+              <div className="mt-3"><Button variant="secondary" onClick={() => { void handleRetryImageUploads() }} disabled={uploadingImages || submitting || saving}>{uploadingImages ? 'Uploading photos...' : 'Retry failed photo uploads'}</Button></div>
+            </div>
+          ) : null}
 
           <div className="flex items-center justify-between gap-3 pt-2">
             {!submitted ? <Button variant="secondary" disabled={currentStep === 1 || submitting || saving} onClick={() => goToStep((currentStep - 1) as StepNumber)}>Previous</Button> : <span />}

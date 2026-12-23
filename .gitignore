@@ -98,3 +98,12 @@ ENV/
 coverage/
 .nyc_output/
 .pytest_cache/
+
+# Local database test script
+mysql-check.php
+
+# WordPress backend - do not push to GitHub
+backend/wordpress/
+
+# Local database test script
+mysql-check.php

@@ -99,6 +99,25 @@ function toApiError(response: Response, payload: unknown): ApiError {
   return new ApiError({ message, status: response.status, code, details: bodyObj?.data });
 }
 
+function buildHeaders(
+  headers: Record<string, string>,
+  resolvedNonce: string | null,
+  idempotencyKey: string | null | undefined,
+  hasJsonBody: boolean,
+): Record<string, string> {
+  const finalHeaders: Record<string, string> = { ...headers };
+  if (hasJsonBody && !finalHeaders['Content-Type']) {
+    finalHeaders['Content-Type'] = 'application/json';
+  }
+  if (resolvedNonce) {
+    finalHeaders['X-WP-Nonce'] = resolvedNonce;
+  }
+  if (idempotencyKey) {
+    finalHeaders['Idempotency-Key'] = idempotencyKey;
+  }
+  return finalHeaders;
+}
+
 export async function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
   const {
     method = 'GET',
@@ -115,24 +134,10 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
   const isBootstrapNonceRoute = path === '/broker/auth/nonce';
   const shouldAutoAttach = nonce === undefined && !skipAuthNonce;
 
-  const buildHeaders = (resolvedNonce: string | null): Record<string, string> => {
-    const finalHeaders: Record<string, string> = { ...headers };
-    if (body !== undefined && !finalHeaders['Content-Type']) {
-      finalHeaders['Content-Type'] = 'application/json';
-    }
-    if (resolvedNonce) {
-      finalHeaders['X-WP-Nonce'] = resolvedNonce;
-    }
-    if (idempotencyKey) {
-      finalHeaders['Idempotency-Key'] = idempotencyKey;
-    }
-    return finalHeaders;
-  };
-
   const doRequest = async (resolvedNonce: string | null): Promise<{ response: Response; payload: unknown }> => {
     return doFetch(url, {
       method,
-      headers: buildHeaders(resolvedNonce),
+      headers: buildHeaders(headers, resolvedNonce, idempotencyKey, body !== undefined),
       body: body === undefined ? undefined : JSON.stringify(body),
       credentials,
       signal,
@@ -165,6 +170,42 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
   return payload as T;
 }
 
+export async function apiRequestMultipart<T>(
+  path: string,
+  formData: FormData,
+  options: Omit<ApiRequestOptions, 'method' | 'body'> & { method?: 'POST' | 'PUT' | 'PATCH' } = {},
+): Promise<T> {
+  const {
+    method = 'POST',
+    headers = {},
+    signal,
+    credentials = 'include',
+    nonce,
+    idempotencyKey,
+    skipAuthNonce = false,
+  } = options;
+
+  const url = joinUrl(getApiBaseUrl(), path);
+  const shouldAutoAttach = nonce === undefined && !skipAuthNonce;
+  const resolvedNonce = nonce === undefined ? (shouldAutoAttach ? (nonceGetter?.() ?? null) : null) : nonce;
+
+  // IMPORTANT: do not set Content-Type for FormData; browser sets multipart boundary.
+  const finalHeaders = buildHeaders(headers, resolvedNonce, idempotencyKey, false);
+  const { response, payload } = await doFetch(url, {
+    method,
+    headers: finalHeaders,
+    body: formData,
+    credentials,
+    signal,
+  });
+
+  if (!response.ok) {
+    throw toApiError(response, payload);
+  }
+
+  return payload as T;
+}
+
 export const api = {
   get: <T>(path: string, options?: Omit<ApiRequestOptions, 'method' | 'body'>) =>
     apiRequest<T>(path, { ...options, method: 'GET' }),
@@ -172,4 +213,6 @@ export const api = {
     apiRequest<T>(path, { ...options, method: 'POST', body }),
   patch: <T>(path: string, body?: unknown, options?: Omit<ApiRequestOptions, 'method' | 'body'>) =>
     apiRequest<T>(path, { ...options, method: 'PATCH', body }),
+  postMultipart: <T>(path: string, formData: FormData, options?: Omit<ApiRequestOptions, 'method' | 'body'>) =>
+    apiRequestMultipart<T>(path, formData, { ...options, method: 'POST' }),
 };

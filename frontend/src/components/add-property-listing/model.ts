@@ -55,12 +55,20 @@ export type BathroomOption = (typeof BATHROOM_OPTIONS)[number]
 export type PropertyAgeOption = (typeof PROPERTY_AGE_OPTIONS)[number]
 export type CountryOption = (typeof COUNTRY_OPTIONS)[number]
 
+export type ListingPhotoUploadStatus = 'local' | 'uploading' | 'uploaded' | 'failed'
+
 export type ListingPhoto = {
   id: string
   src: string
   alt: string
   name: string
   isLocalPreview: boolean
+  /** Actual selected file for upload (in-memory only; never serialized). */
+  file?: File
+  uploadStatus?: ListingPhotoUploadStatus
+  uploadError?: string | null
+  serverImageId?: number | null
+  serverFileUrl?: string | null
 }
 
 export type ListingDraft = {
